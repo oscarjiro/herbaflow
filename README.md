@@ -4,7 +4,7 @@ Herbaflow is a network-pharmacology platform for Indonesian medicinal plants. It
 relationships between plants, their compounds, protein targets, and diseases, then runs an 8-stage
 analysis pipeline and exports the results in formats other research tools can read.
 
-Live application: https://herbaflow-oscarjiro.vercel.app
+Application URL: https://herbaflow-oscarjiro.vercel.app (availability not verified)
 
 ## What it does
 
@@ -40,8 +40,7 @@ You can also skip the earlier stages by entering compounds (as SMILES or InChIKe
 | Data pipelines | Python ETL sourcing KNApSAcK, GBIF, PubChem, ChEMBL, DO/MeSH, Open Targets | `/etl` |
 | Contract | JSON Schema shared by both sides | `/shared/contracts/analysis.json` |
 
-The frontend's API types are generated from the backend's OpenAPI schema, and a drift gate fails the
-build if they fall out of sync.
+The frontend API client is generated from the backend OpenAPI schema. The CI/pre-commit drift gate checks that regeneration matches committed artifacts. See [shared contract](shared/contracts/README.md).
 
 ## Repository layout
 
@@ -57,7 +56,7 @@ scripts/    Codegen drift gate and related tooling
 
 ## Running locally
 
-Requires Python 3.12+ with [uv](https://docs.astral.sh/uv/), Node.js with pnpm, and a compatible, seeded PostgreSQL database. Set `DATABASE_URL` in the repository-root `.env` (never commit credentials). See [ETL setup](etl/README.md) and [database reference](docs/database.md) for data and schema prerequisites. The frontend defaults to `http://localhost:8000`; override with `VITE_API_BASE_URL` if necessary.
+Requires Python 3.12+ with [uv](https://docs.astral.sh/uv/), Node.js 22 (the CI version) with pnpm, and a compatible, seeded PostgreSQL database. Set `DATABASE_URL` in the repository-root `.env` (never commit credentials). See [ETL setup](etl/README.md) and [database reference](docs/database.md) for data and schema prerequisites. The frontend defaults to `http://localhost:8000`; override with `VITE_API_BASE_URL` if necessary.
 
 ```bash
 # Backend, serves on http://localhost:8000
@@ -90,7 +89,9 @@ Herbaflow was built as an undergraduate thesis project and is now maintained occ
 - [`docs/backend.md`](docs/backend.md) — backend architecture and scientific workflow
 - [`docs/database.md`](docs/database.md) — schema reference
 - [`docs/frontend.md`](docs/frontend.md) — frontend architecture
-- [`docs/security.md`](docs/security.md) — security posture and OWASP walk-through
+- [`docs/security.md`](docs/security.md) — security controls and deployment limitations
 - [`docs/testing.md`](docs/testing.md) — test strategy
+- [`docs/observability.md`](docs/observability.md) — logging and recovery
+- [`etl/README.md`](etl/README.md) — data preparation and snapshot manifests
 - [`docs/ctp-network.md`](docs/ctp-network.md) — compound-target-pathway network
 - [`docs/validation/`](docs/validation) — validation runs against published studies

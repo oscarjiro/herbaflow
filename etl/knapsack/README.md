@@ -198,7 +198,7 @@ etl\.venv\Scripts\Activate.ps1
 python etl/knapsack/main.py
 ```
 
-**Resume an interrupted run (append only, skip already-processed plants):**
+**Resume an interrupted run (only against the same verified plant discovery list):**
 
 ```powershell
 python etl/knapsack/main.py --resume
@@ -234,15 +234,10 @@ The scrape takes several minutes depending on plant count and network latency (a
 
 **`plants_compounds.csv`** contains one row per unique plant-compound pair. A single plant may have zero to several hundred compound rows depending on how thoroughly it has been studied. Compounds are identified by KNApSAcK `c_id` at this stage — PubChem InChIKey and canonical identifiers are assigned by the `compounds/` pipeline.
 
-**Expected row counts** (based on a full Indonesia-filtered medicinal scrape):
-
-- `plants.csv`: ~400 rows (depends on current KNApSAcK World content)
-- `plants_compounds.csv`: several thousand rows (varies; well-studied plants such as _Curcuma longa_ contribute dozens of compounds)
-
 **What to verify after a run:**
 
 - `failed_pages.txt` should be empty or contain only a small number of transient failures — rerun with `--resume` to retry them
-- Row count in `plants_compounds.csv` should be substantially larger than `plants.csv` (typically 5–20× more)
+- Confirm plant IDs in compound rows map to the correct source species and inspect missing/failed pages
 - Spot-check: `plant_id = 1` in both files should correspond to the same species name
 
 ---
