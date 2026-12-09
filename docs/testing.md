@@ -21,10 +21,10 @@ uv run ruff check .
 uv run black --check .
 uv run mypy app
 uv run pytest
-uv run pytest -m "not integration and not scientific" 
+uv run pytest --ignore=tests/integration --ignore=tests/scientific
 ```
 
-The default pytest configuration excludes scientific tests. Integration tests need Docker; they apply selected migrations to temporary PostgreSQL, not the live Supabase project. The migration-list regression test requires every migration to be accounted for in the integration fixture's apply/skip lists. For a focused unit run, pass the relevant test file or directory; tests are not all under `tests/unit/`.
+The default pytest configuration excludes scientific tests. Integration tests need Docker; they apply selected migrations to temporary PostgreSQL, not the live Supabase project. The migration-list regression test requires every migration to be accounted for in the integration fixture's apply/skip lists. The path-based exclusions above avoid relying on every integration test having a marker. For a focused unit run, pass the relevant test file or directory; tests are not all under `tests/unit/`.
 
 Frontend (from `frontend/`, with pnpm):
 
