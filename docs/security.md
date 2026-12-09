@@ -9,10 +9,7 @@ where the thesis should add one.
 ## 1. Posture and threat model
 
 Herbaflow is an open research tool. It has no user accounts and no login, by deliberate design.
-Anyone who can reach the service can run an analysis. There is no private data to guard, no
-per-user ownership of results, and nothing that one user could see that another should not. Stating
-this plainly is itself the honest first step: confidentiality and per-user authorization are out of
-scope on purpose, not by oversight.
+Anyone who can reach the service can run an analysis. There is no per-user ownership of results. The API is intended for public research inputs, but callers can submit arbitrary labels and research entities. Anyone able to reach the API can access or mutate runs through its exposed endpoints; do not submit confidential or unpublished research. Confidentiality and authorization are not provided by this design.
 
 That choice has a clear cost and a clear benefit. The benefit is simplicity: no password storage,
 no session tokens, no account-recovery flow, and therefore none of the large class of bugs those
@@ -29,9 +26,7 @@ concentrates on four concrete jobs:
 - **Do not let the browser be tricked.** Response headers and output encoding stop the browser from
   being steered into running attacker-supplied content.
 
-The database is protected independently of the application, at the platform layer: row-level
-security denies all access by default, and the auto-generated REST data interface is off. Even if
-the application were bypassed, the database does not hand data to an anonymous caller.
+The intended platform posture uses row-level security and disables the auto-generated Data API. Verify those settings in the actual deployment; the backend uses a separate database connection and its authorization boundary is distinct.
 
 ## 2. Applied measures
 
@@ -82,8 +77,7 @@ which Herbaflow URL the user came from. `X-Frame-Options: DENY` together with th
 `Content-Security-Policy: frame-ancestors 'none'` directive stops any other site from embedding
 Herbaflow inside a hidden frame and tricking a user into clicking it (clickjacking). A
 Content-Security-Policy (CSP) is a server instruction that restricts what the browser may load or
-do; `frame-ancestors 'none'` is the one CSP directive that is meaningful for a JSON API. The full
-document-level CSP belongs to the page-serving layer and is set there.
+do; `frame-ancestors 'none'` is the one CSP directive that is meaningful for a JSON API. A full document-level CSP belongs to the page-serving layer; its deployment is not established by the API middleware.
 
 ```python
 # backend/app/security.py:44
@@ -162,7 +156,7 @@ rate_limit_validate: str = "20/minute"
 A caller over the budget gets HTTP 429 (Too Many Requests) in the structured error shape, with a
 `Retry-After` header. One deployment note: behind a reverse proxy the real caller's address arrives
 in the `X-Forwarded-For` header, so the server must be run with proxy-header trust enabled,
-otherwise every caller looks like the proxy and shares one budget.
+otherwise callers may share a proxy budget. Trust forwarded addresses only from known proxies. The limiter uses the library's default in-process storage, so budgets are not necessarily global across service instances.
 
 References: slowapi documentation; OWASP Cheat Sheet Series, Denial of Service. `[needs citation]`
 
@@ -278,7 +272,7 @@ feature where every table can carry policies that decide, row by row, who may re
 RLS enabled and no permissive policy, the default answer is deny. On this project RLS is enabled and
 deny-by-default on all public tables. Separately, the platform can expose an auto-generated REST
 interface directly onto the database tables; that interface is off, so an anonymous key reaches no
-data through it. These are verified live against the database, not assumed. The motivation for
+data through it. These were described in the original thesis-era deployment review. The migrations express the intended RLS posture; current deployed policies, credentials and Data API settings require fresh verification. The motivation for
 checking both is concrete: a publicly disclosed class of incidents has shown that a misconfigured
 RLS policy can expose an entire table to anonymous callers.
 
@@ -289,7 +283,7 @@ RLS-misconfiguration disclosure CVE-2025-48757. `[needs citation]`
 
 If nothing is recorded, an operator cannot tell whether the system is being probed or is failing.
 Herbaflow logs the security-relevant events through one structured stdout stream: the lifecycle of
-each run (creation with its inputs, an idempotent replay, a deletion), every input rejection (as a
+each run (creation with its input context, deletion), every input rejection (as a
 422 with a per-field reason), and every dependency outage (a provider 503 or a database-unavailable
 503). Unhandled errors are logged with their stack trace on the server while the client sees only the
 sanitized message. No secrets, credentials, or full request bodies are ever written to the log. The
@@ -317,24 +311,18 @@ default cannot be silently bypassed.
 ],
 ```
 
-The build fails if anyone introduces the attribute, so every rendered value stays escaped. The full
-document-level Content-Security-Policy that further constrains script execution is delivered at the
-page-serving layer.
+The ESLint rule rejects this JSX attribute in linted source. This is one defense, not a guarantee against all XSS. A full frontend document CSP must be verified at the serving layer.
 
 References: OWASP Cheat Sheet Series, Cross-Site Scripting Prevention. `[needs citation]`
 
 ## 3. OWASP Top 10:2025 walk-through
 
 The OWASP Top 10 is a widely used, periodically updated list of the most critical web-application
-security risks, published by the Open Worldwide Application Security Project (OWASP). Each entry
-below states how Herbaflow handles that risk, or why it does not apply, with the reason stated.
+security risks, published by the Open Worldwide Application Security Project (OWASP). Each entry below summarizes the original design review. This is not an OWASP certification or a current penetration-test report.
 
 ### A01 Broken Access Control
 
-The application is open by design: there are no accounts, so there is no per-user access control to
-break. The protection that matters here is at the database. Row-level security is deny-by-default on
-all public tables and the REST data interface is off, so an anonymous caller reaching the database
-directly gets nothing. Verified at the database layer rather than by a unit test.
+The account-free API deliberately has no run ownership. RLS protects direct database access under the intended role configuration, not callers of the privileged backend. Public run listing, reading, editing and deletion remain an accepted design exposure for a public-only research tool; reassess before handling private inputs.
 
 ### A02 Security Misconfiguration
 
@@ -364,7 +352,7 @@ string-built SQL), backed by allow-list input validation, and proven by a dedica
 regression test that drives classic attack payloads through the input fields and confirms they
 resolve to an honest rejection, never a crash, with the database intact afterward. Cross-site
 scripting is prevented by React's default output-encoding plus the `dangerouslySetInnerHTML` lint
-ban; the document-level CSP at the serving layer adds defense in depth.
+ban; a verified document-level CSP would add defense in depth.
 
 ### A06 Insecure Design
 
@@ -389,16 +377,13 @@ frontend and backend diverges from its single source. Covered by the existing dr
 
 ### A09 Security Logging and Alerting Failures
 
-Security-relevant events are logged through one structured stream: run creation, replay, and
-deletion, input rejections, and dependency or database outages. Limitation, stated honestly: there is
+Security-relevant events are logged through one structured stream: run creation and deletion, input rejections, and dependency or database outages. Limitation, stated honestly: there is
 no automated paging or alerting on those logs, which is acceptable for a research tool but would need
 adding for a production deployment. Covered by the existing logging tests.
 
 ### A10 Mishandling of Exceptional Conditions
 
-Every error path returns the one RFC 9457 problem+json shape with a sanitized message, no path fails
-open, each pipeline step has an explicit failure state rather than a silent continue, and an
-unreachable database is mapped to a clean 503 rather than a leaking 500. Covered by the
+The application maps handled errors to RFC 9457 responses and records explicit run failures. Some supplementary providers intentionally degrade rather than abort; these states must not be mistaken for valid scientific results. Host-level errors and unexpected runtime paths require separate verification. Covered by the
 error-sanitization test.
 
 ## 4. Validation coverage
@@ -528,7 +513,7 @@ found.
 
 ## 5. Testing
 
-Each control is asserted by an automated test. Integration tests run against a real Postgres instance
+The following automated tests cover selected controls. They do not establish a complete security assessment or current deployment posture. Integration tests run against a real Postgres instance
 where that adds meaning (the injection test); unit tests cover the rest.
 
 | Control | Test |

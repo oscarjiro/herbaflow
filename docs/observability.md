@@ -10,7 +10,7 @@ not propagate to the root logger (no double emit through uvicorn).
 
 ## Security-relevant events
 The following are logged so the system narrates security-relevant activity:
-- run lifecycle: create (with modes + plant/disease), idempotent replay, delete;
+- run lifecycle: create (with modes + plant/disease), delete;
 - input rejections: validation failures surface as 422 with a per-field reason;
 - dependency outages: provider 503s (ChEMBL/STRING) and database-unavailable 503s;
 - unhandled errors: logged with stack via the global handler, never leaked to the client.
