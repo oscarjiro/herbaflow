@@ -1,115 +1,67 @@
-# etl
+# ETL
 
-ETL pipelines for Herbaflow — ingest, canonicalize, and load KNApSAcK Indonesia plant-compound data and external API enrichments into PostgreSQL.
+Herbaflow's offline data preparation pipelines ingest, resolve, validate and export source records for PostgreSQL. These scripts are separate from the live analysis API. Re-running a pipeline may change scientific results when upstream data or matching logic changes.
 
----
+## Modules and dependencies
 
-## Module Overview
+| Module | Input and purpose | Primary output |
+| --- | --- | --- |
+| [knapsack](knapsack/) | Scrape KNApSAcK World plant-compound evidence and source structures | Raw plants and plant-compound CSVs |
+| [plants](plants/) | Resolve raw plant taxonomy against GBIF, with curator review | Canonical plants and aliases |
+| [compounds](compounds/) | Resolve compound identities using KNApSAcK structures first, corroborated PubChem/ChEMBL fallback; derive descriptors | Canonical compounds, plant-compound links and audit records |
+| [diseases](diseases/) | Map curated disease seed to DO/MeSH using seed-first ontology resolution | Canonical diseases |
+| [disease_targets](disease_targets/) | Resolve diseases by cross-reference and retrieve Open Targets associations | Targets and disease-target links |
+| [load](load/) | Load the six supported tables from final exports | PostgreSQL rows |
 
-| Module             | Purpose                                                                  | Status |
-| ------------------ | ------------------------------------------------------------------------ | ------ |
-| `knapsack/`        | Scrape KNApSAcK World for Indonesian medicinal plant-compound pairs      | Active |
-| `plants/`          | Canonicalize plant taxonomy against the GBIF Backbone                    | Active |
-| `compounds/`       | Canonicalize metabolites via PubChem and ChEMBL; compute Lipinski ADME   | Active |
-| `diseases/`        | Map disease queries to Disease Ontology (DO) and MeSH ontologies         | Active |
-| `disease_targets/` | Fetch protein targets associated with each disease via Open Targets API  | Active |
-| `load/`            | Load all pipeline CSV outputs into Supabase PostgreSQL                   | Active |
+Plant and compound preparation consume KNApSAcK data, and compound preparation also depends on the canonical plant exports. Disease preparation uses its own curated input; disease-target preparation consumes its outputs.
 
-Each module has its own `README.md` with full operational and schema detail.
+## Setup and execution
 
----
-
-## Run Order
-
-Run all modules end-to-end in this sequence:
-
-```
-knapsack/ → plants/ → compounds/ → diseases/ → disease_targets/ → load/
-```
-
-Each module depends on outputs from the module(s) before it. Do not skip steps or run out of order.
+From the repository root, use a dedicated Python virtual environment:
 
 ```powershell
-# 1. Scrape KNApSAcK
+python -m venv etl/.venv
+etl/.venv/Scripts/python.exe -m pip install -r etl/requirements.txt
+etl/.venv/Scripts/Activate.ps1
+```
+
+On Unix-like systems, activate with `source etl/.venv/bin/activate`.
+
+Full preparation sequence (only when intentionally rebuilding data):
+
+```bash
 python etl/knapsack/main.py
-
-# 2. Canonicalize plant taxonomy
 python etl/plants/main.py
-
-# 3. Canonicalize compounds (identity anchored on KNApSAcK source structures;
-#    ADME computed inline during enrichment — no separate patch steps)
-python etl/compounds/main.py --start 1 --end 7
-
-# 4. Map diseases to ontologies
+python etl/compounds/main.py
 python etl/diseases/main.py
-
-# 5. Fetch disease-target associations
 python etl/disease_targets/main.py
-
-# 6. Load all outputs into Supabase
-python etl/load/load.py
 ```
 
----
+The four multi-stage modules accept `--start N --end N` and `--dry-run`. KNApSAcK is a scraper with a separate `--resume` option. Read each module's instructions before rerunning a stage; the numbered directories do not always correspond one-to-one to orchestrator stage indices (the plant canonicalization step has separate parts and a review step).
 
-## Module Patterns
+Inspect validation reports, exported manifests and unresolved/curator-review inputs before loading. [The loader guide](load/README.md) describes the database write operation, including destructive reset behavior. Do not load or reset a production database merely to test ETL.
 
-### Scraper modules (`knapsack/`)
+## Checked-in export snapshot
 
-Single `main.py` with no numbered step directories. Fetches pages sequentially and writes output CSVs directly to `out/`. Supports `--resume` to continue an interrupted run without re-scraping already-processed plants.
+These are counts in the tracked export manifests, not live database counts or guarantees for future runs. The alias and audit exports are research artifacts; not all are loaded into the current database schema.
 
-### Pipeline modules (`plants/`, `compounds/`, `diseases/`, `disease_targets/`)
+| Export | Rows | Manifest date (UTC) |
+| --- | ---: | --- |
+| [Plants](plants/06_export/out/export_manifest.json) | 491 | 2026-07-12 |
+| Plant aliases | 589 | 2026-07-12 |
+| [Compounds](compounds/07_export/out/export_manifest.json) | 12,215 | 2026-07-14 |
+| Compound aliases | 38,088 | 2026-07-14 |
+| Plant-compound links | 20,351 | 2026-07-14 |
+| [Diseases](diseases/05_export/out/run_manifest.json) | 10 | 2026-06-08 |
+| Disease aliases | 50 | 2026-06-08 |
+| [Targets](disease_targets/05_export/out/export_manifest.json) | 8,389 | 2026-07-12 |
+| Target aliases | 25,139 | 2026-07-12 |
+| Disease-target associations | 16,726 | 2026-07-12 |
 
-Multi-stage architecture with numbered step directories (`01_extract/`, `02_normalize/`, etc.), each containing a `run.py` script and its own `out/` directory. A thin `main.py` orchestrator runs all steps in sequence and supports stage range selection:
+Do not assume independently generated manifests describe the same synchronized database state. For an actual research run, record the selected source snapshot, thresholds and run artifacts.
 
-```powershell
-python etl/{module}/main.py --start N --end N   # run a single stage
-python etl/{module}/main.py --start N           # run from stage N to end
-python etl/{module}/main.py --dry-run           # print commands without executing
-```
+## Shared conventions
 
-API-calling steps cache responses to disk — subsequent runs read from cache, making reruns fast and free of redundant network calls.
+Module settings define paths and thresholds. `shared/identity.py` owns canonical keys and UUID derivation; `shared/utils.py` and `shared/frames.py` provide common I/O; `shared/provenance.py` owns source links. Preserve the distinction between raw source data, curator-authored decisions, generated outputs and disposable caches.
 
----
-
-## Shared Utilities
-
-`etl/shared/` contains utilities used by all pipeline modules:
-
-- `utils.py` — `ETL_ROOT`, `load_settings`, `setup_logging`, `stable_id` (UUID v5 generator), `read_csv`, `write_csv`, and other generic helpers
-- `settings.yml` — cross-pipeline logging format and runtime defaults
-
-Pipeline-specific helpers live in each module's own `utils.py`.
-
----
-
-## Current Data Volume
-
-| Entity                         | Count  |
-| ------------------------------ | ------ |
-| Plants (scraped)               | 535    |
-| Plants (canonical)             | 519    |
-| Plant-compound pairs (scraped) | 21,922 |
-| Compounds (canonical)          | 11,305 |
-| Compound aliases               | 73,469 |
-| Plant-compound links           | 20,891 |
-| Diseases (seed)                | 10     |
-| Disease aliases                | 14     |
-| Targets (canonical)            | 7,589  |
-| Target aliases                 | 22,747 |
-| Disease-target associations    | 14,736 |
-
----
-
-## Setup
-
-```powershell
-# Create the venv and install all dependencies (first time only)
-python -m venv etl\.venv
-etl\.venv\Scripts\python.exe -m pip install -r etl/requirements.txt
-
-# Activate before running any pipeline script
-etl\.venv\Scripts\Activate.ps1
-```
-
-All ETL dependencies are declared in `etl/requirements.txt` — a single shared venv for all modules. See `etl/CLAUDE.md` for full conventions (settings schema, ID format, path resolution, utils split).
+See [ETL instructions](CLAUDE.md) for invariants, [database reference](../docs/database.md) for the deployed schema, and [testing](../docs/testing.md) for checks. Historical backup retention is tracked in [issue #17](https://github.com/oscarjiro/herbaflow/issues/17).

@@ -37,7 +37,7 @@ You can also skip the earlier stages by entering compounds (as SMILES or InChIKe
 | Backend | FastAPI, SQLAlchemy 2.0 (async), Pydantic v2, run with `uv` | `/backend` |
 | Frontend | React 19, TypeScript, Vite, TanStack Router/Query/Table, Tailwind v4 | `/frontend` |
 | Database | PostgreSQL on Supabase | `/supabase/migrations` |
-| Data pipelines | Python ETL sourcing KNApSAcK, GBIF, PubChem, Open Targets | `/etl` |
+| Data pipelines | Python ETL sourcing KNApSAcK, GBIF, PubChem, ChEMBL, DO/MeSH, Open Targets | `/etl` |
 | Contract | JSON Schema shared by both sides | `/shared/contracts/analysis.json` |
 
 The frontend's API types are generated from the backend's OpenAPI schema, and a drift gate fails the
@@ -77,8 +77,7 @@ See [docs/testing.md](docs/testing.md) for the backend, frontend, ETL, contract 
 
 ## Data sources
 
-Plant and compound records come from KNApSAcK, with plant taxonomy resolved against GBIF. Compound
-structures and properties come from PubChem and RDKit. Bioactivities come from ChEMBL and PubChem
+Plant and compound records come from KNApSAcK, with plant taxonomy resolved against GBIF. Compound structures prioritize corroborated KNApSAcK source evidence, with PubChem/ChEMBL fallback; properties use RDKit and available external descriptors. Bioactivities come from ChEMBL and PubChem
 BioAssay. Disease-to-target associations come from Open Targets. Protein interactions come from
 STRING, and functional enrichment from g:Profiler. Source and provenance fields are documented in [docs/database.md](docs/database.md). Some source fields may be absent for records without corroborated identity.
 
