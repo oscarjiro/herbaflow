@@ -33,5 +33,4 @@ last status until the next successful startup.
 Single-instance assumption: this approach is safe only when one server process runs at a
 time.  A multi-worker deployment (several processes sharing the same database) would need
 a heartbeat column and a `started_at` TTL instead, so a process does not kill runs
-belonging to a sibling worker that is still alive.  The current deployment is a single
-Render instance, so the startup sweep is safe.
+belonging to a sibling worker that is still alive.  The checked-in `vercel.json` defines experimental Vercel services for the frontend and backend. Verify the actual deployment topology and process concurrency before relying on the single-instance assumption.

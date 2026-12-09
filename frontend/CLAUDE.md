@@ -54,11 +54,8 @@ tables use TanStack Table; styling is Tailwind v4 with `hf-*` design tokens. Cha
   `contract`, `staticSeo`, `indexHtml`, `lint-danger`), alongside the shared MSW handlers (`handlers.ts`),
   the router test helper (`renderWithRouter.tsx`), and the Vitest setup (`setup.ts`). There are no
   `unit/`, `integration/`, or `e2e/` subfolders.
-- Run everything with `pnpm test` (`vitest run`); add `--coverage` for a report. Mock the API layer with
-  MSW (`frontend/tests/handlers.ts`); mock cytoscape in unit tests (jsdom has no canvas). End-to-end
-  behavior is verified manually against a running stack, not by a committed frontend E2E suite.
+- Use the test helpers and commands in [docs/testing.md](../docs/testing.md). Browser E2E verification is manual.
 
-## Gates (must be green to merge)
+## Verification
 
-- `pnpm typecheck` (`tsc --noEmit`, strict), `pnpm lint` (eslint), `pnpm format:check` (prettier),
-  `pnpm test` (vitest), and the codegen drift gate (`python scripts/check_codegen_drift.py`).
+Run the relevant frontend and codegen gates in [docs/testing.md](../docs/testing.md).

@@ -9,7 +9,7 @@ Live application: https://herbaflow-oscarjiro.vercel.app
 ## What it does
 
 Network pharmacology asks which proteins a plant's compounds act on, and whether those proteins
-overlap with the proteins implicated in a disease. Herbaflow automates that question end to end:
+overlap with the proteins implicated in a disease. Herbaflow integrates the following eight stages to support hypothesis generation:
 
 1. **Compound collection** gathers the compounds reported for the selected plants.
 2. **Drug-likeness screening** computes ADME descriptors and applies Lipinski and Veber rules, with a
@@ -57,8 +57,7 @@ scripts/    Codegen drift gate and related tooling
 
 ## Running locally
 
-Requires Python with [uv](https://docs.astral.sh/uv/), Node with pnpm, and a PostgreSQL connection
-string in `.env` as `DATABASE_URL`.
+Requires Python 3.12+ with [uv](https://docs.astral.sh/uv/), Node.js with pnpm, and a compatible, seeded PostgreSQL database. Set `DATABASE_URL` in the repository-root `.env` (never commit credentials). See [ETL setup](etl/README.md) and [database reference](docs/database.md) for data and schema prerequisites. The frontend defaults to `http://localhost:8000`; override with `VITE_API_BASE_URL` if necessary.
 
 ```bash
 # Backend, serves on http://localhost:8000
@@ -66,7 +65,7 @@ cd backend
 uv sync
 uv run uvicorn app.main:app --reload
 
-# Frontend, serves on http://localhost:5173
+# Frontend (in a separate terminal, from the repository root)
 cd frontend
 pnpm install
 pnpm dev
@@ -74,35 +73,22 @@ pnpm dev
 
 ## Tests and checks
 
-```bash
-# Backend
-cd backend && uv run ruff check . && uv run black --check . && uv run mypy app && uv run pytest
-
-# Frontend
-cd frontend && pnpm lint && pnpm format:check && pnpm typecheck && pnpm test
-
-# Shared
-python scripts/check_codegen_drift.py
-```
-
-Backend integration tests start a throwaway PostgreSQL container, so Docker needs to be running for
-those. Unit tests do not require it.
+See [docs/testing.md](docs/testing.md) for the backend, frontend, ETL, contract and scientific regression commands. Backend integration and scientific replay tests use disposable PostgreSQL containers (Docker required).
 
 ## Data sources
 
 Plant and compound records come from KNApSAcK, with plant taxonomy resolved against GBIF. Compound
 structures and properties come from PubChem and RDKit. Bioactivities come from ChEMBL and PubChem
 BioAssay. Disease-to-target associations come from Open Targets. Protein interactions come from
-STRING, and functional enrichment from g:Profiler. Every stored record carries its source name,
-source URL, and retrieval timestamp.
+STRING, and functional enrichment from g:Profiler. Source and provenance fields are documented in [docs/database.md](docs/database.md). Some source fields may be absent for records without corroborated identity.
 
 ## Status
 
-Herbaflow was built as an undergraduate thesis project and is complete and deployed. Open work is
-tracked in [GitHub Issues](https://github.com/oscarjiro/herbaflow/issues).
+Herbaflow was built as an undergraduate thesis project and is now maintained occasionally. The checked-in deployment configuration targets Vercel services and Supabase; current live availability and data freshness are not independently verified. Open work is tracked in [GitHub Issues](https://github.com/oscarjiro/herbaflow/issues). Outputs are research hypotheses, not clinical recommendations.
 
 ## Documentation
 
+- [`docs/backend.md`](docs/backend.md) — backend architecture and scientific workflow
 - [`docs/database.md`](docs/database.md) — schema reference
 - [`docs/frontend.md`](docs/frontend.md) — frontend architecture
 - [`docs/security.md`](docs/security.md) — security posture and OWASP walk-through

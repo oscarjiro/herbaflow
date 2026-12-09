@@ -28,8 +28,7 @@ corroborates the raw representative formula (charge/desalt-aware via
   PubChem/ChEMBL identity search is skipped entirely.
 
 This is the primary accept path. When no member has a corroborating KNApSAcK
-structure (the current on-disk state until the source-first re-scrape populates the
-`knapsack_*` columns, so every candidate falls through here today), enrichment falls
+structure (including data without populated `knapsack_*` columns), enrichment falls
 back to the external PubChem/ChEMBL search, accepted only when corroborated:
 
 - CAS synonym match AND formula agrees → `cas_formula_confirmed` (confidence 0.97)
@@ -41,7 +40,7 @@ derived from the accepted SMILES/InChIKey via the sibling `04_enrich/properties.
 module: RDKit for the Lipinski descriptors + molecular weight (`lipinski_source =
 rdkit_computed`), one ChEMBL by-InChIKey lookup for `qed_score` / `num_ro5_violations`
 (and `np_likeness_score` when ChEMBL has it, else the RDKit NP scorer), and RDKit
-PAINS for `is_pains_positive`. This replaced the former post-hoc patch passes.
+PAINS for `is_pains_positive`. 
 
 **Opportunistic disagreement flag.** If a PubChem/ChEMBL InChIKey for the compound is
 ALREADY in the raw HTTP cache and disagrees with the accepted KNApSAcK InChIKey,
@@ -145,7 +144,7 @@ replaced the former `patch_missing_smiles.py` / `patch_missing_lipinski.py` post
 - `np_likeness(smiles)` (RDKit Contrib NP scorer) fills `np_likeness_score` when ChEMBL
   has none; `check_pains(smiles)` (RDKit PAINS catalog) sets `is_pains_positive`.
 
-RDKit is installed in the ETL venv (`rdkit==2026.3.2`). No new dependencies.
+The ETL dependency versions are maintained in `etl/requirements.txt`.
 
 ## Key Files
 
