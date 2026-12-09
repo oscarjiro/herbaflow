@@ -149,6 +149,12 @@ PubChem is the primary structure authority. ChEMBL supplements identity resoluti
 5. Writes one enrichment result row per compound candidate.
 6. Sends unresolvable candidates to `compound_enrichment_review.csv`.
 
+**Identity acceptance and structural keys.** The source-first path accepts a KNApSAcK structure when its formula corroborates the raw evidence. The external fallback requires formula agreement plus a CAS synonym match, cross-source InChIKey agreement or a strong name match. Confidence values are 0.97 for source/CAS/cross-source confirmation and 0.90 for name-plus-formula; rejected structural matches use the low-confidence review path (0.30). Preserve rejected raw identities rather than inventing structure fields.
+
+`properties.py` recomputes a standard InChIKey from source SMILES where possible, falling back to the published key if recomputation fails. It also derives a separate 14-character connectivity key using RDKit tautomer canonicalization (bounded to 100 tautomers, with a standard-key-block fallback on canonicalization errors). The latter supports cross-database connectivity matching; it is not the compound's identity or UUID key. Recomputed/source discrepancies and disagreements with already cached external keys are recorded in matching provenance.
+
+A corroborated KNApSAcK identity avoids the external identity search, though its property derivation can still query ChEMBL. Request budgets and rate limiting bound external fallback work; consult `settings.yml` and `04_enrich/run.py` for the actual defaults. A spent budget must not be interpreted as corroboration.
+
 **Output:** `04_enrich/out/compound_enrichment_results.csv`, `compound_enrichment_cache.csv`, `compound_enrichment_member_map.csv`, `compound_enrichment_review.csv`, `enrich_summary.json`, `out/cache/*.json`
 
 **Key columns in compound_enrichment_results.csv:**
@@ -156,7 +162,8 @@ PubChem is the primary structure authority. ChEMBL supplements identity resoluti
 | Column                  | Description                                     |
 | ----------------------- | ----------------------------------------------- |
 | `compound_candidate_id` | FK → compound_candidates                        |
-| `inchi_key`             | Standard InChIKey from PubChem (27-char hash)   |
+| `inchi_key` | Accepted structural InChIKey (recomputed standard key on the source path when possible) |
+| `connectivity_key` | Tautomer-normalized connectivity key for cross-database matching, not identity |
 | `smiles`                | Canonical SMILES string                         |
 | `pubchem_cid`           | PubChem Compound ID integer                     |
 | `chembl_id`             | ChEMBL accession (e.g. `CHEMBL446858`)          |
@@ -172,7 +179,7 @@ PubChem is the primary structure authority. ChEMBL supplements identity resoluti
 | `match_confidence`      | Final hit confidence score (0.0–1.0)            |
 | `cache_key`             | Lookup key into `compound_enrichment_cache.csv` |
 
-**Caching behavior:** Each candidate produces a JSON file under `out/cache/`. On re-run, if the cache file exists the API is skipped. Delete individual cache files or the entire `out/cache/` directory to force re-enrichment. The `compound_enrichment_cache.csv` index maps `cache_key` to the file path.
+**Caching behavior:** Candidate results are cached in `out/cache/candidates/`; the cache key includes `ENRICH_LOGIC_VERSION` so changed acceptance logic recomputes candidate decisions. Raw responses under `out/cache/http/` may be reused independently. Preserve the raw cache when re-evaluating decisions to avoid unnecessary external requests.
 
 ---
 
@@ -241,17 +248,17 @@ These are the files used for PostgreSQL import.
 
 ## Output Schema Reference
 
-### `compounds.csv` (11,305 rows)
+### `compounds.csv`
 
-Matches the `compounds` database table.
+The loader maps selected fields to the `compounds` database table. The export retains additional scientific and audit fields; see the [loader guide](../load/README.md).
 
 | Column               | Type     | Description                                                                                                               |
 | -------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------- |
 | `compound_id`        | UUID v5  | Primary key — deterministic from the compound's InChIKey or best canonical key, using namespace `herbaflow.compounds`     |
-| `canonical_key`      | text     | `inchikey:{InChIKey}` — unique chemical identity key used to derive the UUID                                              |
+| `canonical_key` | text | Identity key selected by `shared/identity.py`; InChIKey preferred, with weaker raw-identity fallbacks |
 | `canonical_name`     | text     | Preferred IUPAC or common name (PubChem preferred over ChEMBL over KNApSAcK)                                              |
 | `inchi_key`          | text     | Standard 27-character InChIKey (e.g., `VHBFFQKBGNRLFZ-UHFFFAOYSA-N`)                                                      |
-| `smiles`             | text     | Canonical SMILES string from PubChem                                                                                      |
+| `smiles` | text | Accepted structure from the corroborated source; may be empty for provisional identity |
 | `cas_id`             | text     | Best available CAS registry number; may be empty if not resolved                                                          |
 | `pubchem_cid`        | text     | PubChem Compound ID integer                                                                                               |
 | `chembl_id`          | text     | ChEMBL accession (e.g., `CHEMBL446858`); empty if not found in ChEMBL                                                     |
@@ -265,23 +272,27 @@ Matches the `compounds` database table.
 | `qed_score`          | float    | Quantitative estimate of drug-likeness (0–1); >0.6 considered drug-like                                                   |
 | `np_likeness_score`  | float    | Natural product likeness score (negative = less NP-like, positive = more NP-like)                                         |
 | `num_ro5_violations` | int      | Number of Lipinski Rule of Five violations (0 = fully compliant)                                                          |
-| `lipinski_source`    | text     | How ADME descriptors were obtained: `chembl_api`, `rdkit_computed`, or empty (unresolved)                                 |
-| `source_name`        | text     | `PubChem` (primary enrichment source)                                                                                     |
-| `source_url`         | text     | PubChem compound page URL; centralized deep link produced by `etl/shared/provenance.py`                                   |
+| `source_name` | text | Upstream source anchoring the accepted identity; may be empty |
+| `source_url` | text | Source-specific compound link where available |
 | `retrieved_at`       | ISO 8601 | UTC timestamp of enrichment                                                                                               |
 | `canonical_status`   | text     | `accepted`, `provisional`, `review`, or `unresolved`                                                                      |
 | `canonical_strategy` | text     | Matching strategy used: `inchi_key`, `pubchem_cid_only`, `chembl_id_only`, etc.                                           |
 | `canonical_reason`   | text     | Pipe-delimited evidence chain explaining the canonical decision                                                           |
+| `connectivity_key` | text | Cross-database matching key; not the canonical UUID identity |
+| `match_strategy` | text | Structural acceptance or rejection strategy |
+| `evidence_type` | text | Evidence used to accept or reject structure |
+| `enrichment_confidence` | float | Confidence of the enrichment decision |
+| `is_pains_positive` | boolean | Recorded PAINS alert |
 | `evidence_count`     | int      | Number of raw KNApSAcK evidence rows supporting this compound                                                             |
 | `plant_count`        | int      | Number of distinct canonical plants this compound is linked to                                                            |
 
-**UUID derivation:** `compound_id = uuid5(uuid5(DNS, "herbaflow.compounds"), canonical_key)`. For compounds with an InChIKey, `canonical_key = "inchikey:{InChIKey}"`. Given the same InChIKey, the same UUID is always produced — re-running the pipeline never changes existing IDs.
+**UUID derivation:** `compound_id = uuid5(uuid5(DNS, "herbaflow.compounds"), canonical_key)`. For compounds with an InChIKey, `canonical_key = "inchikey:{InChIKey}"`. The same canonical key produces the same UUID. A changed identity decision or key can change an ID, so downstream foreign keys and analysis references must be reviewed.
 
 **Lipinski descriptors:** The four classic Lipinski Ro5 properties (`molecular_weight`, `logp`, `hbond_donors`, `hbond_acceptors`) describe oral bioavailability potential. In network pharmacology, compounds with 0 violations (`num_ro5_violations = 0`) are prioritized as candidate drug-like leads. `tpsa` and `rotatable_bonds` extend the profile with absorption and conformational flexibility data. `qed_score` provides a composite drug-likeness estimate on a 0–1 scale.
 
-### `compound_aliases.csv` (73,469 rows)
+### `compound_aliases.csv`
 
-Matches the `compound_aliases` database table.
+Alias export for audit/research use; the current loader does not insert an alias table.
 
 | Column              | Type     | Description                                                                            |
 | ------------------- | -------- | -------------------------------------------------------------------------------------- |
@@ -294,7 +305,7 @@ Matches the `compound_aliases` database table.
 | `source_url`        | text     | PubChem or ChEMBL URL; centralized deep link produced by `etl/shared/provenance.py`    |
 | `retrieved_at`      | ISO 8601 | UTC timestamp                                                                          |
 
-### `plant_compounds.csv` (20,891 rows)
+### `plant_compounds.csv`
 
 Matches the `plant_compounds` database table. One row per canonical plant-compound occurrence.
 
@@ -307,11 +318,11 @@ Matches the `plant_compounds` database table. One row per canonical plant-compou
 | `source_url`             | text     | Per-row KNApSAcK deep link produced by `etl/shared/provenance.py`    |
 | `retrieved_at`           | ISO 8601 | UTC timestamp                                                        |
 
-### `compound_candidate_map.csv` (12,593 rows)
+### `compound_candidate_map.csv`
 
 Audit table mapping each raw compound candidate to its resolved canonical compound. Useful for tracing how a raw KNApSAcK entry became a canonical compound record.
 
-### `compound_review.csv` (8 rows)
+### `compound_review.csv`
 
 Candidates that could not be resolved to a canonical compound identity. Each row has an `issue_type` and `issue_reason` explaining why resolution failed. These require manual inspection before they can be added to the canonical set.
 
@@ -406,28 +417,7 @@ python -m pytest etl/tests/ -v
 
 ### `export_manifest.json`
 
-```json
-{
-    "module": "compounds",
-    "run_id": "compounds_20260516_210359",
-    "summary": {
-        "compounds_row_count": 11305,
-        "compound_aliases_row_count": 73469,
-        "plant_compounds_row_count": 20891,
-        "compound_candidate_map_row_count": 12593,
-        "compound_review_row_count": 8,
-        "plant_compound_review_row_count": 237
-    },
-    "generated_at": "2026-05-16T21:03:59.767526+00:00"
-}
-```
-
-Expected ranges for a full KNApSAcK Indonesia dataset:
-
-- **compounds**: 10,000–14,000 (unique canonical compounds after deduplication)
-- **compound_aliases**: 60,000–90,000 (several aliases per compound on average)
-- **plant_compounds**: 18,000–25,000 (many-to-many bridge; one row per occurrence)
-- **compound_review**: 0–20 (unresolved; should be small; investigate if >50)
+The [tracked export manifest](07_export/out/export_manifest.json) records the exact exported columns and row counts for the 2026-07-14 run: 12,215 compounds, 38,088 aliases, 20,351 plant-compound links, 12,592 candidate-map rows and 1,145 plant-compound review rows. Treat these as a dated snapshot rather than required ranges for future data. See the [ETL overview](../README.md) for related export snapshots.
 
 ### `validation_report.json`
 
@@ -442,7 +432,7 @@ Top-level fields:
 | `table_counts`         | Per-file row count, unique ID count, issue count                                            |
 | `warnings`             | Array of individual warning objects with `issue_type`, `issue_reason`, and `row_identifier` |
 
-Current run (2026-05-16): `pass: true`, 0 critical errors, 17 warnings (15 `invalid_cas_format`, 1 `unresolved_candidates_present`, 1 `high_provisional_ratio`). All warnings are non-blocking.
+The [checked-in validation report](07_export/out/validation_report.json) dated 2026-07-14 records `pass: true`, 0 critical errors and 23 warnings (15 `invalid_cas_format`, 8 `nonpositive_molecular_weight`). Passing validation does not establish that all compound identities or descriptors are correct.
 
 **Warning types explained:**
 

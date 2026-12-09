@@ -4,7 +4,7 @@ React 19 + TypeScript, built with Vite and run with `pnpm`. It drives the 8-stag
 plant-compound-disease-target pipeline: setup, per-stage review and approval, interactive result
 charts, and result export. State and data-fetching use TanStack Query; routing uses TanStack Router;
 tables use TanStack Table; styling is Tailwind v4 with `hf-*` design tokens. Charts use Plotly
-(dot/bar), cytoscape (network graphs), and upsetjs (overlap). Forms use react-hook-form with Zod.
+(dot/bar), cytoscape (network graphs), and interactive overlap charts. Forms use react-hook-form with Zod.
 
 ## Directory map (canonical homes)
 
@@ -20,18 +20,17 @@ tables use TanStack Table; styling is Tailwind v4 with `hf-*` design tokens. Cha
   maps entity/stage ids to human-readable names.
 - `src/hooks/` React hooks (`useParamRedo`, `useResetFrom`, `useStageEntityEdit`, `useAddWithDedup`,
   `useEntityCatalog`, `useAnalysisStatus`, ...).
-- `src/lib/` pure helpers with no React (`metricInfo`, `format`, `csv`, `download`, `ctpGraph`,
+- `src/lib/` reusable helpers (`metricInfo`, `format`, `csv`, `download`, `ctpGraph`,
   `chartExport`, `chartTheme`, `runStatus`, `pageMeta`, `problem`, `stp`, ...).
 - `src/features/` feature-scoped modules (for example `landing/`).
 - `src/types/` ambient module declarations for untyped deps (`plotly.d.ts`, `react-cytoscapejs.d.ts`).
 - `src/test-utils/` shared test helpers.
-- `src/index.css` the single stylesheet: `hf-*` design tokens plus component recipes and the glass system.
+- `src/index.css` the main theme stylesheet: `hf-*` design tokens plus component recipes and the glass system.
 
 ## Non-negotiable conventions
 
 - **Wire types are generated, never hand-written.** Everything under `src/api/**` and `routeTree.gen.ts`
-  is codegen output. If the backend contract changes, run `pnpm gen:api` and commit the regenerated
-  files. The codegen drift gate (`python scripts/check_codegen_drift.py`) fails the build if they are stale.
+  is codegen output. If the backend API schema changes, regenerate OpenAPI first, then run `pnpm gen:api` and commit the regenerated files. The codegen drift gate (`python scripts/check_codegen_drift.py`) fails the build if they are stale.
 - **`hf-*` design tokens are the single source for color, surface, border, and spacing.** They are CSS
   custom properties (`--hf-bg`, `--hf-surface`, `--hf-sage`, `--hf-terracotta`, `--hf-neutral-*`, ...)
   defined in `index.css` and consumed through Tailwind v4. Do not hardcode raw hex values in components.
@@ -54,11 +53,8 @@ tables use TanStack Table; styling is Tailwind v4 with `hf-*` design tokens. Cha
   `contract`, `staticSeo`, `indexHtml`, `lint-danger`), alongside the shared MSW handlers (`handlers.ts`),
   the router test helper (`renderWithRouter.tsx`), and the Vitest setup (`setup.ts`). There are no
   `unit/`, `integration/`, or `e2e/` subfolders.
-- Run everything with `pnpm test` (`vitest run`); add `--coverage` for a report. Mock the API layer with
-  MSW (`frontend/tests/handlers.ts`); mock cytoscape in unit tests (jsdom has no canvas). End-to-end
-  behavior is verified manually against a running stack, not by a committed frontend E2E suite.
+- Use the test helpers and commands in [docs/testing.md](../docs/testing.md). Browser E2E verification is manual.
 
-## Gates (must be green to merge)
+## Verification
 
-- `pnpm typecheck` (`tsc --noEmit`, strict), `pnpm lint` (eslint), `pnpm format:check` (prettier),
-  `pnpm test` (vitest), and the codegen drift gate (`python scripts/check_codegen_drift.py`).
+Run the relevant frontend and codegen gates in [docs/testing.md](../docs/testing.md).

@@ -30,7 +30,7 @@ as a token.
 In the frontend, **every component recipe in `index.css` must live inside `@layer components`.**
 Tailwind orders its `utilities` layer after `components`, so a recipe written outside a layer
 outranks utility classes and silently breaks every override at the call site. This applies to the
-glass recipe too. See `frontend/CLAUDE.md`.
+glass recipe too. See [frontend instructions](../../frontend/CLAUDE.md).
 
 ## Theming
 

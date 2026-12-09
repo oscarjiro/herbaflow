@@ -240,46 +240,13 @@ FAIL checks cause exit code 1 and halt the pipeline. WARN checks log a warning b
 
 ---
 
-## Output Schema Reference
+## Output schema
 
-### `plants.csv`
+The [export manifest](06_export/out/export_manifest.json) records the exact columns. `plants.csv` contains the deterministic `plant_id`, raw source ID, canonical key, scientific name, family and source provenance. The canonical key uses GBIF identity, with the fallback rules in [shared identity](../shared/identity.py). The loader projects this export into the current `plants` table.
 
-These are the files used for PostgreSQL import into the `plants` table.
+`plant_aliases.csv` contains alias IDs, plant IDs, names, normalized keys, alias types and retrieval timestamps. It is retained for research traceability, not imported into a live alias table. Intermediate GBIF matching outputs retain additional taxonomy and confidence fields.
 
-| Column | Type | Description |
-|---|---|---|
-| `plant_id` | UUID v5 | Primary key — deterministic UUID v5 generated from `PLANT_NS` namespace and `gbif_usage_key` |
-| `raw_plant_id` | text | Sequential integer ID from the original KNApSAcK scrape row |
-| `canonical_key` | text | `{folded_name}\|{folded_authorship}` — pipe-separated, lowercased, accent-folded; unique lookup key |
-| `canonical_scientific_name` | text | GBIF-resolved accepted scientific name (without authorship) |
-| `authorship` | text | Botanical authorship string (stored separately from the name) |
-| `family_name` | text | Family name (from GBIF or scraped; may be empty) |
-| `taxonomic_status` | text | `ACCEPTED` or `SYNONYM` (uppercased from GBIF) |
-| `rank` | text | Taxonomic rank: `SPECIES`, `SUBSPECIES`, `VARIETY`, etc. |
-| `gbif_usage_key` | text | GBIF integer key for the matched name (may be a synonym key) |
-| `gbif_accepted_usage_key` | text | GBIF integer key for the accepted taxon (preferred for cross-linking) |
-| `gbif_species_key` | text | Species-rank GBIF key from GBIF classification |
-| `gbif_genus_key` | text | Genus-rank GBIF key |
-| `gbif_family_key` | text | Family-rank GBIF key |
-| `gbif_kingdom_key` | text | Kingdom-rank GBIF key |
-| `source_name` | text | Source system name: `KNApSAcK World` |
-| `source_url` | text | KNApSAcK detail page URL for this plant; centralized deep link produced by `etl/shared/provenance.py` |
-| `retrieved_at` | ISO 8601 | UTC timestamp when the scrape row was retrieved |
-
-### `plant_aliases.csv`
-
-Matches the `plant_aliases` database table. Each plant has one or more alias rows covering all name variants seen in the source data.
-
-| Column | Type | Description |
-|---|---|---|
-| `alias_id` | UUID v5 | Deterministic from `PLANT_ALIAS_NS`, `plant_id`, `alias_type`, `alias_name` |
-| `plant_id` | UUID v5 | FK → plants |
-| `alias_name` | text | The alias string (e.g. original scraped spelling, matched name) |
-| `alias_key` | text | Lowercased, accent-folded, punctuation-stripped form of `alias_name` |
-| `alias_type` | text | One of: `exact_scraped_spelling`, `normalized_variant`, `author_variant`, `synonym_variant` |
-| `source_name` | text | Source system name for this alias row |
-| `source_url` | text | KNApSAcK detail page URL; centralized deep link produced by `etl/shared/provenance.py` |
-| `retrieved_at` | ISO 8601 | UTC timestamp |
+See the [database reference](../../docs/database.md) and [loader](../load/README.md) for persisted columns.
 
 ---
 
@@ -385,77 +352,11 @@ python -m pytest etl/tests/ -v -k plants
 
 ## Output Interpretation
 
-### `export_manifest.json`
+The [2026-07-12 export manifest](06_export/out/export_manifest.json) records 491 plants and 589 aliases. The [validation report](05_validate/out/validation_report.json) records a pass, zero critical issues and six suspicious-canonical-name warnings. These are snapshot facts, not acceptance targets for future runs.
 
-```json
-{
-  "dry_run": false,
-  "emit_sql": false,
-  "generated_at": "2026-04-22T23:13:16.993027+00:00",
-  "input_dir": "05_validate\\out",
-  "outputs": {
-    "plant_aliases_csv": "06_export\\out\\plant_aliases.csv",
-    "plants_csv": "06_export\\out\\plants.csv"
-  },
-  "row_counts": {
-    "aliases_input_rows": 597,
-    "aliases_output_rows": 597,
-    "plants_input_rows": 519,
-    "plants_output_rows": 519
-  },
-  "schema": {
-    "plant_aliases_columns": ["alias_id", "plant_id", "..."],
-    "plants_columns": ["plant_id", "raw_plant_id", "..."]
-  },
-  "status": "written"
-}
-```
+Review flagged rows in the validation CSV; do not dismiss a warning merely because export succeeds. A failing validation must be resolved before export.
 
-Expected ranges for a full KNApSAcK Indonesia scrape:
-- **plants**: 400–600 (depends on GBIF match acceptance rate; ~519 in current run)
-- **plant_aliases**: 2–4 aliases per plant on average (~597 in current run)
-
-### `validation_report.json`
-
-```json
-{
-  "generated_at": "2026-04-22T23:13:16.257470+00:00",
-  "summary": {
-    "aliases_rows": 597,
-    "critical_issues": 0,
-    "plants_rows": 519,
-    "status": "pass",
-    "total_issues": 7,
-    "warning_issues": 7
-  },
-  "checks": {
-    "suspicious_canonical_name": {
-      "critical": 0,
-      "total": 7,
-      "warning": 7
-    }
-  }
-}
-```
-
-`status: "pass"` means no critical issues. A `suspicious_canonical_name` warning is expected for single-word genera or species names that passed GBIF review at a higher rank (e.g. genus-only matches). Review the `validation_report.csv` to inspect individual flagged rows.
-
-A `status: "fail"` result halts the pipeline with exit code 1 and must be resolved before proceeding to export.
-
-### Spot-checking a known species
-
-After a successful run, verify that a well-known Indonesian medicinal plant appears correctly:
-
-```python
-import pandas as pd
-
-plants = pd.read_csv("etl/plants/06_export/out/plants.csv")
-curcuma = plants[plants["canonical_scientific_name"].str.startswith("Curcuma longa")]
-print(curcuma[["plant_id", "canonical_scientific_name", "gbif_accepted_usage_key", "confidence"]])
-
-# Expected: Curcuma longa L. with gbif_accepted_usage_key = 2757881 (or similar valid GBIF key)
-# confidence should be 97–100 for an EXACT match
-```
+A useful spot-check is to inspect a known species, its canonical key, accepted name and source link in the final plant CSV, and trace ambiguous names back to the GBIF match and curator decision. Matching confidence is an intermediate field, not a final export column.
 
 ---
 

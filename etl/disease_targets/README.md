@@ -52,7 +52,7 @@ Each disease-target pair receives an **Overall Association Score** (0–1) that 
 **What it does:**
 
 1. Loads all 10 canonical diseases (disease_name, disease_id, DOID)
-2. For each disease, searches the Open Targets GraphQL API by `disease_name` to resolve the EFO (Experimental Factor Ontology) ID used internally by OT
+2. Searches Open Targets by disease name, then accepts a hit only when its `dbXRefs` includes the curated DOID/MeSH identifier. Convert the seed identifier to the CURIE form (e.g. `DOID_3393` → `DOID:3393`). The resolved `efo_id` may be an EFO or MONDO ID. Unresolved diseases are reported and fail coverage validation, rather than accepting a narrower name match.
 3. Paginates the `associatedTargets` query (page size: 200) to retrieve all protein associations above the configured score threshold
 4. For each target, extracts: Ensembl gene ID, approved gene symbol, approved protein name, and UniProt accession (preferring SwissProt reviewed entries over TrEMBL unreviewed)
 5. Caches raw API responses as `cache/{disease_key}.json` — subsequent runs load from cache and skip the API entirely
@@ -166,7 +166,7 @@ These are the files used for PostgreSQL import.
 
 ### `targets.csv`
 
-Matches the `targets` database table.
+The loader projects selected fields onto the `targets` database table; canonical keys and source labels also serve ETL traceability.
 
 | Column              | Type     | Description                                            |
 | ------------------- | -------- | ------------------------------------------------------ |
@@ -176,13 +176,12 @@ Matches the `targets` database table.
 | `protein_name`      | text     | Full approved protein name                             |
 | `uniprot_accession` | text     | UniProt ID; empty if not available                     |
 | `organism_tax_id`   | text     | NCBI taxonomy ID — always `9606` (Homo sapiens)        |
-| `source_id`         | text     | `OpenTargets`                                                                         |
 | `source_url`        | text     | `https://platform.opentargets.org/target/{ensembl_id}`; centralized deep link via `etl/shared/provenance.py` |
 | `retrieved_at`      | ISO 8601 | UTC timestamp of fetch                                 |
 
 ### `target_aliases.csv`
 
-Matches the `target_aliases` database table.
+Alias export for research/audit; not loaded into a database alias table.
 
 | Column            | Type     | Description                                        |
 | ----------------- | -------- | -------------------------------------------------- |
@@ -191,20 +190,18 @@ Matches the `target_aliases` database table.
 | `alias_name`      | text     | The alias value                                    |
 | `alias_key`       | text     | Lowercased slug of alias_name                      |
 | `alias_type`      | text     | `ensembl_id` / `approved_symbol` / `approved_name` |
-| `source_id`       | text     | `OpenTargets`                                                                    |
 | `source_url`      | text     | Target page URL; centralized deep link via `etl/shared/provenance.py`            |
 | `retrieved_at`    | ISO 8601 | UTC timestamp                                      |
 
 ### `disease_targets.csv`
 
-Matches the `disease_targets` database table.
+The loader projects selected fields onto `disease_targets`, renaming `score` to `opentargets_score`.
 
 | Column              | Type     | Description                                      |
 | ------------------- | -------- | ------------------------------------------------ |
 | `disease_target_id` | UUID v5  | Deterministic from `(disease_id, target_id)`                                        |
 | `disease_id`        | UUID v5  | FK → diseases                                                                        |
 | `target_id`         | UUID v5  | FK → targets                                                                         |
-| `source_id`         | text     | `OpenTargets`                                                                        |
 | `source_url`        | text     | Per-row Open Targets disease-target page; centralized deep link via `etl/shared/provenance.py` |
 | `association_type`  | text     | `open_targets_overall`                                                               |
 | `score`             | float    | Open Targets overall association score (0.1–1.0)                                     |
@@ -278,40 +275,7 @@ python -m pytest etl/tests/test_disease_targets_utils.py -v
 
 ## Output Interpretation
 
-### `export_manifest.json`
-
-```json
-{
-    "batch_id": "DT001",
-    "source": "OpenTargets",
-    "targets": 7589,
-    "target_aliases": 22767,
-    "disease_targets": 14736,
-    "diseases_covered": 10,
-    "exported_at": "2026-05-16T11:07:30+00:00"
-}
-```
-
-Expected ranges for 10 diseases at score ≥ 0.10:
-
-- **targets**: 5,000–10,000 (depends on disease set and OT version)
-- **disease_targets**: 10,000–20,000 (many targets shared across diseases)
-- **diseases_covered**: must equal 10
-
-### `validation_report.json`
-
-All checks appear as `PASS`, `WARN`, or `FAIL`. The `uniprot_coverage` check includes the actual percentage:
-
-```json
-{
-    "check": "uniprot_coverage",
-    "status": "PASS",
-    "detail": "99.1% (threshold: 60%)",
-    "uniprot_coverage": 0.991
-}
-```
-
-A result below 60% is unusual and indicates OT may have returned many non-protein-coding genes (lncRNAs, pseudogenes) — review the disease list and consider increasing the score threshold.
+The [2026-07-12 manifest](05_export/out/export_manifest.json) records 8,389 targets, 25,139 aliases and 16,726 associations across ten diseases. The [validation report](04_validate/out/validation_report.json) records 13 passing checks, no failures/warnings, 99.06% UniProt coverage and association scores from 0.100 to 0.924. These describe the captured snapshot. Review missing disease coverage, orphan IDs, duplicates and score/identifier checks on each intentional rerun.
 
 ### Spot-checking known targets
 

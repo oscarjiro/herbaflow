@@ -114,6 +114,10 @@ This module is a single-file scraper (`main.py`) with no staged subdirectories. 
 
 ---
 
+### Structure enrichment
+
+After collecting plant-compound rows, `attach_structures()` fetches each distinct KNApSAcK metabolite ID and writes the published structure fields back to `plants_compounds.csv`. It records failed structure requests separately; blanks mean unavailable source evidence, not a validated structure. Compound identity is subsequently corroborated by the [compound pipeline](../compounds/README.md).
+
 ## Output Schema Reference
 
 ### `out/plants.csv`
@@ -148,6 +152,8 @@ One row per unique plant-compound pair. Multiple rows share the same `plant_id` 
 | `molecular_formula` | Molecular formula string (e.g., `C15H10O8`)                                                                                  |
 | `mw`                | Molecular weight (monoisotopic mass as a float string)                                                                       |
 | `organism`          | Scientific species name as recorded on the KNApSAcK compound detail page; may differ slightly from `plants.csv.species_name` |
+
+Additional structure columns: `knapsack_inchikey`, `knapsack_smiles`, `knapsack_formula`. These retain source evidence for downstream corroboration.
 
 These outputs are also **not** final database-ready records. The `compounds/` module enriches them via PubChem and ChEMBL lookups, deduplicates across plants, and assigns canonical UUIDs.
 
@@ -192,7 +198,7 @@ etl\.venv\Scripts\Activate.ps1
 python etl/knapsack/main.py
 ```
 
-**Resume an interrupted run (append only, skip already-processed plants):**
+**Resume an interrupted run (only against the same verified plant discovery list):**
 
 ```powershell
 python etl/knapsack/main.py --resume
@@ -228,23 +234,16 @@ The scrape takes several minutes depending on plant count and network latency (a
 
 **`plants_compounds.csv`** contains one row per unique plant-compound pair. A single plant may have zero to several hundred compound rows depending on how thoroughly it has been studied. Compounds are identified by KNApSAcK `c_id` at this stage — PubChem InChIKey and canonical identifiers are assigned by the `compounds/` pipeline.
 
-**Expected row counts** (based on a full Indonesia-filtered medicinal scrape):
-
-- `plants.csv`: ~400 rows (depends on current KNApSAcK World content)
-- `plants_compounds.csv`: several thousand rows (varies; well-studied plants such as _Curcuma longa_ contribute dozens of compounds)
-
 **What to verify after a run:**
 
 - `failed_pages.txt` should be empty or contain only a small number of transient failures — rerun with `--resume` to retry them
-- Row count in `plants_compounds.csv` should be substantially larger than `plants.csv` (typically 5–20× more)
+- Confirm plant IDs in compound rows map to the correct source species and inspect missing/failed pages
 - Spot-check: `plant_id = 1` in both files should correspond to the same species name
 
 ---
 
-## Idempotency
+## Reruns and resume safety
 
-Running `main.py` without `--resume` is a full overwrite: both `plants.csv` and `plants_compounds.csv` are recreated from scratch, and `failed_pages.txt` is cleared. The `plant_id` counter restarts at 1 on each fresh run. Because these IDs are sequential integers (not UUID v5), they are **not stable across runs** — the canonical stable IDs are assigned by the `plants/` and `compounds/` modules downstream.
+A fresh run recreates the raw output CSVs. The sequential plant IDs are not stable across changed discovery lists. `--resume` skips IDs present in the existing compound CSV, but the script rewrites the plant list before resuming and runs structure enrichment again afterward. Preserve the original outputs and verify that the discovery list and IDs match before resuming; do not treat resume as an immutable or transactional checkpoint.
 
-Running with `--resume` appends to the existing `plants_compounds.csv`, skipping any `plant_id` values already present. `plants.csv` is still overwritten on every run (it is written before the resume checkpoint is checked).
-
-There is no HTTP response cache — each run fetches all pages live. To avoid re-scraping, use `--resume` to continue an interrupted run rather than starting from scratch.
+The scraper performs live requests. Record the source snapshot and inspect both plant-page and structure-page failure logs before accepting outputs. Do not use approximate row counts as proof of completeness.
