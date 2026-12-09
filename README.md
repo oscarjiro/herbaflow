@@ -4,7 +4,7 @@ Herbaflow is a network-pharmacology platform for Indonesian medicinal plants. It
 relationships between plants, their compounds, protein targets, and diseases, then runs an 8-stage
 analysis pipeline and exports the results in formats other research tools can read.
 
-Application URL: https://herbaflow-oscarjiro.vercel.app (availability not verified)
+[Application](https://herbaflow-oscarjiro.vercel.app) (current availability not verified) · [Scientific validation](#scientific-validation) · [Local setup](#running-locally)
 
 ## What it does
 
@@ -79,6 +79,15 @@ See [docs/testing.md](docs/testing.md) for the backend, frontend, ETL, contract 
 Plant and compound records come from KNApSAcK, with plant taxonomy resolved against GBIF. Compound structures prioritize corroborated KNApSAcK source evidence, with PubChem/ChEMBL fallback; properties use RDKit and available external descriptors. Bioactivities come from ChEMBL and PubChem
 BioAssay. Disease-to-target associations come from Open Targets. Protein interactions come from
 STRING, and functional enrichment from g:Profiler. Source and provenance fields are documented in [docs/database.md](docs/database.md). Some source fields may be absent for records without corroborated identity.
+
+## Scientific validation
+
+The repository preserves two complementary evaluations against published research:
+
+- [Kawiswara et al. (2026): medicinal plants and diabetes mellitus](docs/validation/kawiswara/analysis.md). The recorded comparison recovered all 73 reference overlap targets (77 system targets in total) and four of ten reference hub targets. The analysis explains differences in datasets, normalization and hub-ranking methods.
+- [Curcumin and colorectal cancer: golden-dataset validation](docs/validation/golden-curcumin-crc/report.md). A deterministic replay of captured data compares the single-compound workflow against a panel of four studies. The report links to the preserved run artifacts.
+
+These are historical, scoped research evaluations, not live reruns, clinical validation or evidence of universal accuracy. See [testing and validation](docs/testing.md) for the distinction between engineering checks and scientific replay.
 
 ## Status
 

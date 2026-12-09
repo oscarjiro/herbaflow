@@ -43,13 +43,15 @@ ETL (from root, after activating the ETL virtual environment):
 python -m pytest etl/tests/
 ```
 
+The root `ruff.toml` provides a narrower Python 3.11 F/I ruleset for repository-level Python checks, distinct from the backend's Python 3.12 Ruff/Black configuration in `backend/pyproject.toml`. With Ruff installed, use `ruff check --config ruff.toml etl/` for a focused ETL lint check. Neither this ETL lint command nor the ETL pytest suite is currently an explicit CI/pre-commit gate. Do not assume these checks pass without running them.
+
 Shared (from root, after installing backend and frontend dependencies):
 
 ```bash
 python scripts/check_codegen_drift.py
 ```
 
-The drift script regenerates `backend/openapi.json` and the frontend API client, then checks their Git diff. Commit generator outputs together when the contract changes. The CI workflow runs backend and frontend checks plus codegen drift; it does not run the ETL suite or opt-in scientific tests. Coverage reporting requires additional coverage tooling; the current manifests do not declare pytest-cov or a Vitest coverage provider.
+The drift script regenerates `backend/openapi.json` and the frontend API client, then checks their Git diff. The packaged backend analysis contract is not checked directly by this script; verify it against `shared/contracts/analysis.json` when editing the contract. Commit generator outputs together when the contract changes. The CI workflow runs backend and frontend checks plus codegen drift; it does not run the ETL suite or opt-in scientific tests. Coverage reporting requires additional coverage tooling; the current manifests do not declare pytest-cov or a Vitest coverage provider.
 
 ## Test design
 
