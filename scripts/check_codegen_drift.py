@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Fail if regenerating the OpenAPI schema or TS client differs from what's committed.
+"""Check the packaged contract and regenerated OpenAPI schema / TS client for drift.
 
 Cross-platform (no shell): the single drift gate, used by both pre-commit and CI.
 Resolves each tool via PATH so it works the same on Windows and Linux.
@@ -24,6 +24,13 @@ def tool(name: str) -> str:
 
 
 def main() -> int:
+    canonical = ROOT / "shared/contracts/analysis.json"
+    packaged = ROOT / "backend/app/generated/analysis_contract.json"
+    if canonical.read_bytes() != packaged.read_bytes():
+        print("ERROR: packaged analysis contract differs from the canonical contract.")
+        print("Copy shared/contracts/analysis.json to backend/app/generated/analysis_contract.json.")
+        return 1
+
     subprocess.run(
         [tool("uv"), "run", "python", "scripts/dump_openapi.py"],
         cwd=ROOT / "backend",

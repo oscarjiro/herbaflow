@@ -51,7 +51,7 @@ Shared (from root, after installing backend and frontend dependencies):
 python scripts/check_codegen_drift.py
 ```
 
-The drift script regenerates `backend/openapi.json` and the frontend API client, then checks their Git diff. The packaged backend analysis contract is not checked directly by this script; verify it against `shared/contracts/analysis.json` when editing the contract. Commit generator outputs together when the contract changes. The CI workflow runs backend and frontend checks plus codegen drift; it does not run the ETL suite or opt-in scientific tests. Coverage reporting requires additional coverage tooling; the current manifests do not declare pytest-cov or a Vitest coverage provider.
+The drift script regenerates `backend/openapi.json` and the frontend API client, then checks their Git diff. The script also checks that the packaged backend analysis contract matches `shared/contracts/analysis.json` byte for byte. Commit generator outputs together when the contract changes. The CI workflow runs backend and frontend checks plus codegen drift; it does not run the ETL suite or opt-in scientific tests. Coverage reporting requires additional coverage tooling; the current manifests do not declare pytest-cov or a Vitest coverage provider.
 
 ## Test design
 
@@ -75,4 +75,4 @@ This is deterministic regression against captured data, not a fresh live-provide
 
 ## Current limitations
 
-The most recent recorded CI jobs failed before executing test steps ([issue #15](https://github.com/oscarjiro/herbaflow/issues/15)); Supabase Preview also reported migration history drift ([#16](https://github.com/oscarjiro/herbaflow/issues/16)). Verify a fresh run before calling the gates green. Scientific behavior is summarized in [backend architecture](backend.md); this guide owns test execution and verification, not a duplicate specification of each stage.
+The most recent recorded CI jobs failed before executing test steps (account-wide GitHub Actions problem, deferred; [issue #15](https://github.com/oscarjiro/herbaflow/issues/15)); Supabase Preview also reported migration history drift ([#16](https://github.com/oscarjiro/herbaflow/issues/16)). Verify a fresh run before calling the gates green. Scientific behavior is summarized in [backend architecture](backend.md); this guide owns test execution and verification, not a duplicate specification of each stage.
