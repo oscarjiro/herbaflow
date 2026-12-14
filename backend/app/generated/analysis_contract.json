@@ -217,6 +217,18 @@
         }
       }
     },
+    "enrichment_plot": {
+      "description": "Shared enrichment dot-plot presentation. Use provider query_size, not the raw stage-5 overlap count. If a displayed term lacks a valid denominator, use the legacy significance axis for the whole category with no redundant colorbar.",
+      "const": {
+        "max_terms": 20,
+        "p_floor": 1e-300,
+        "ratio_label": "GeneRatio (overlap / query genes)",
+        "legacy_label": "Significance (-log10 adjusted p; GeneRatio unavailable)",
+        "color_label": "-log10 adjusted p",
+        "palette": "Viridis",
+        "legacy_color": "#64748b"
+      }
+    },
     "limits": {
       "description": "App-level input bounds shared by both stacks.",
       "type": "object",

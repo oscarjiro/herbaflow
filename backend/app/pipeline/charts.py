@@ -14,6 +14,8 @@ from typing import Any
 import matplotlib
 import networkx as nx
 
+from app import contracts
+
 matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt  # noqa: E402
@@ -90,7 +92,7 @@ _CATEGORY_SLUG = {
 # Shared sequential colormap for "higher value = more important" scores (gene count,
 # MCC score). enrichplot convention: the important (high) end is a dark,
 # saturated red; the low end is faint. Never put the important value at the invisible
-# yellow end. Reused by the enrichment dotplot, the hub bar, and the PPI node colouring.
+# yellow end. Reused by the hub bar and the PPI node colouring.
 SEQUENTIAL_CMAP = "Reds"
 
 ENRICHMENT_FULL_NAME = {
@@ -111,40 +113,74 @@ def category_slug(source: str) -> str:
     return _CATEGORY_SLUG.get(source, source.replace(":", "_"))
 
 
+def enrichment_plot_rows(terms: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], bool]:
+    """Select valid top terms; use GeneRatio only when every displayed denominator is valid."""
+    spec = contracts.enrichment_plot()
+    rows: list[dict[str, Any]] = []
+    for term in terms:
+        p = term.get("p_value")
+        count = term.get("intersection_size")
+        if count is None and isinstance(term.get("intersection"), list):
+            count = len(term["intersection"])
+        if type(p) not in (int, float) or not 0 <= p <= 1:
+            continue
+        if type(count) is not int or count < 0:
+            continue
+        query_size = term.get("query_size")
+        ratio = (
+            count / query_size
+            if type(query_size) is int and query_size > 0 and count <= query_size
+            else None
+        )
+        rows.append(
+            {
+                "term": term,
+                "count": count,
+                "ratio": ratio,
+                "significance": -math.log10(max(p, spec["p_floor"])),
+            }
+        )
+    rows = sorted(rows, key=lambda r: r["term"]["p_value"])
+    use_ratio = all(r["ratio"] is not None for r in rows[: spec["max_terms"]])
+    return rows, use_ratio
+
+
 def render_enrichment_bubble(
     stage8: dict[str, Any], category: str, *, overlap_size: int | None
 ) -> bytes | None:
-    terms = [t for t in stage8.get("terms", []) if t.get("source") == category and t.get("p_value")]
-    if not terms or not overlap_size:
+    terms = [t for t in stage8.get("terms", []) if t.get("source") == category]
+    rows, use_ratio = enrichment_plot_rows(terms)
+    if not rows or not overlap_size:
         return None
-    total = len(terms)
-    # Most significant first (smallest adjusted p), keep top 20.
-    terms = sorted(terms, key=lambda t: t["p_value"])[:20]
-    # Reverse for y-axis so the most significant term sits at the top.
-    terms = list(reversed(terms))
-    y = list(range(len(terms)))
-    x = [-math.log10(max(t["p_value"], 1e-300)) for t in terms]
-    counts = [len(t.get("intersection", [])) for t in terms]
-    labels = [_trunc(t.get("name") or t["term_id"], 40) for t in terms]
+    spec = contracts.enrichment_plot()
+    limit = spec["max_terms"]
+    total = len(rows)
+    rows = list(reversed(rows[:limit]))
+    y = list(range(len(rows)))
+    x = [r["ratio"] if use_ratio else r["significance"] for r in rows]
+    counts = [r["count"] for r in rows]
+    labels = [_trunc(r["term"].get("name") or r["term"]["term_id"], 40) for r in rows]
     title = enrichment_title(category)
-    if total > 20:
-        title = f"{title} (top 20 of {total})"
-    fig, ax = plt.subplots(figsize=(8, max(2.5, 0.45 * len(terms))))
+    if total > limit:
+        title = f"{title} (top {limit} of {total})"
+    fig, ax = plt.subplots(figsize=(8, max(2.5, 0.45 * len(rows))))
+    colors = [r["significance"] for r in rows] if use_ratio else spec["legacy_color"]
     sc = ax.scatter(
         x,
         y,
-        s=120,
-        c=counts,
-        cmap=SEQUENTIAL_CMAP,
-        alpha=0.6,
+        s=[max(36, 400 * count / max(max(counts), 1)) for count in counts],
+        c=colors,
+        cmap=spec["palette"].lower() + "_r" if use_ratio else None,
+        alpha=0.8,
         edgecolors="#333333",
         linewidths=0.5,
     )
     ax.set_yticks(y)
     ax.set_yticklabels(labels)
-    ax.set_xlabel("−log₁₀(adjusted p)")
+    ax.set_xlabel(spec["ratio_label"] if use_ratio else spec["legacy_label"])
     ax.set_title(title)
-    fig.colorbar(sc, ax=ax, label="gene count")
+    if use_ratio:
+        fig.colorbar(sc, ax=ax, label=spec["color_label"])
     return _png(fig)
 
 
