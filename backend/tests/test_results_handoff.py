@@ -68,7 +68,7 @@ TARGETS = {"t1": {"gene_symbol": "PPARG", "uniprot_accession": "P37231"}}
 
 
 def test_ctp_nodes_has_binding_compounds_overlap_targets_and_pathways():
-    text = rh.build_ctp_nodes(SR_FULL, COMPOUNDS, TARGETS)
+    text = rh.build_ctp_nodes(rh.build_ctp_graph(SR_FULL, COMPOUNDS, TARGETS))
     rows = _csv_rows(text)
     header, data = rows[0], rows[1:]
     assert header == [
@@ -101,7 +101,7 @@ def test_ctp_nodes_has_binding_compounds_overlap_targets_and_pathways():
 
 
 def test_ctp_edges_ct_into_overlap_and_tp_from_term_intersection():
-    text = rh.build_ctp_edges(SR_FULL, COMPOUNDS, TARGETS)
+    text = rh.build_ctp_edges(rh.build_ctp_graph(SR_FULL, COMPOUNDS, TARGETS))
     rows = _csv_rows(text)
     header, data = rows[0], rows[1:]
     assert header == ["source", "target", "interaction", "prediction_method", "p_value"]
@@ -200,7 +200,7 @@ def test_ctp_edge_endpoints_match_node_ids():
 
 
 def test_ctp_nodes_csv_has_smiles_header():
-    assert rh.build_ctp_nodes(_SR, _COMP, _TGT).splitlines()[0] == (
+    assert rh.build_ctp_nodes(rh.build_ctp_graph(_SR, _COMP, _TGT)).splitlines()[0] == (
         "id,label,type,inchikey,smiles,uniprot_accession,is_hub,source"
     )
 

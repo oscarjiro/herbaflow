@@ -182,30 +182,15 @@ def build_ctp_graph(
     return {"nodes": nodes, "edges": edge_rows}
 
 
-def build_ctp_nodes(
-    stage_results: dict[str, Any],
-    compounds_by_id: dict[str, dict[str, Any]],
-    targets_by_id: dict[str, dict[str, Any]],
-) -> str:
-    """Cytoscape node table CSV: one row per compound / target / pathway (see build_ctp_graph)."""
-    graph = build_ctp_graph(stage_results, compounds_by_id, targets_by_id)
+def build_ctp_nodes(graph: dict[str, list[dict[str, Any]]]) -> str:
+    """Serialize the already-built C-T-P graph as a Cytoscape node table."""
     rows: list[tuple[Any, ...]] = [_CTP_NODE_COLS]
     rows += [tuple(n[c] for c in _CTP_NODE_COLS) for n in graph["nodes"]]
     return _csv(rows)
 
 
-def build_ctp_edges(
-    stage_results: dict[str, Any],
-    compounds_by_id: dict[str, dict[str, Any]] | None = None,
-    targets_by_id: dict[str, dict[str, Any]] | None = None,
-) -> str:
-    """Cytoscape edge table CSV (see build_ctp_graph). C-T edges = Stage-3 edges into an overlap
-    target (carry the winning prediction_method). T-P edges = each Stage-8 term linked to the
-    overlap genes in its ``intersection`` list (carry the term's corrected p_value).
-
-    The graph builder needs the entity dicts to de-UUID compound endpoints; the two are optional
-    (default empty) so the existing single-arg caller in ``services/export.py`` keeps working."""
-    graph = build_ctp_graph(stage_results, compounds_by_id or {}, targets_by_id or {})
+def build_ctp_edges(graph: dict[str, list[dict[str, Any]]]) -> str:
+    """Serialize the same C-T-P graph as a Cytoscape edge table."""
     rows: list[tuple[Any, ...]] = [_CTP_EDGE_COLS]
     rows += [tuple(e[c] for c in _CTP_EDGE_COLS) for e in graph["edges"]]
     return _csv(rows)
