@@ -161,7 +161,7 @@ The files in `05_export/out/` are the authoritative outputs consumed by `disease
 
 ### `diseases.csv`
 
-One row per canonical disease. Matches the `diseases` database table. Current dataset: 10 rows.
+One row per canonical disease. The loader projects selected fields onto the database schema. Alias/map exports remain audit artifacts.
 
 | Column                    | Description                                                                                                        |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------ |
@@ -277,47 +277,7 @@ etl\.venv\Scripts\python.exe -m pytest etl/tests/ -v -k diseases
 
 ## Output Interpretation
 
-### `run_manifest.json` (from step 5)
-
-```json
-{
-    "module_name": "diseases",
-    "step": "05_export",
-    "batch_id": "D001",
-    "validation_passed": true,
-    "exported_files": {
-        "diseases": "...05_export/out/diseases.csv",
-        "disease_aliases": "...05_export/out/disease_aliases.csv",
-        "disease_alias_map": "...05_export/out/disease_alias_map.csv"
-    },
-    "row_counts": {
-        "diseases": 10,
-        "disease_aliases": 48,
-        "disease_alias_map": 56
-    },
-    "missing_sources": [],
-    "timestamp": "2026-05-06T21:56:14+00:00"
-}
-```
-
-Expected values for the current 10-disease seed: `diseases: 10`, `disease_aliases: ~48`, `disease_alias_map: ~56`. `missing_sources` should be empty. If `validation_passed` is `false`, re-run step 4 and inspect `04_validate/out/issues.csv`.
-
-### `validation_report.json` (from step 4)
-
-```json
-{
-    "passed": true,
-    "canonical_row_count": 10,
-    "canonical_unique_disease_keys": 10,
-    "canonical_unique_disease_ids": 10,
-    "canonical_unmapped_count": 0,
-    "critical_issue_count": 0,
-    "warning_issue_count": 116,
-    "issue_type_counts": { "missing_provenance_value": 116 }
-}
-```
-
-`passed: true` means no critical issues. The 116 `missing_provenance_value` warnings reflect alias rows where `source_url` or `retrieved_at` are blank — expected for a manual seed with no online retrieval timestamp. All 10 diseases are mapped (`canonical_unmapped_count: 0`).
+The [2026-06-08 export manifest](05_export/out/run_manifest.json) records ten diseases, 50 aliases and 60 alias-map rows, with validation passed and no missing sources. The [validation report](04_validate/out/validation_report.json) records zero unmapped diseases and zero issues. Inspect these artifacts rather than assuming fixed counts or warning totals. A failing validation requires investigation of the reported issues before export.
 
 ### Spot-check — verify a key disease in the output
 

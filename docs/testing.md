@@ -1,145 +1,78 @@
-# HerbaFlow Testing Methodology
+# Testing and validation
 
-## Test Types
+Herbaflow has ordinary engineering regression tests and separate scientific acceptance tests. Passing one does not prove the other. Commands below reflect the checked-in tooling, not a claim that the latest run passed.
 
-| Type | Tool | Location | Coverage target |
-|---|---|---|---|
-| Unit (backend) | pytest | `backend/tests/unit/` | ≥80% business logic |
-| Integration (backend) | pytest | `backend/tests/integration/` | All API endpoints |
-| Component / unit (frontend) | Vitest | Colocated `frontend/src/**/*.test.tsx` next to each component/hook | ≥80% components/hooks |
-| Integration (frontend) | Vitest + MSW | Flat `frontend/tests/` (view-level flows, contract, static SEO) | Pipeline flows |
-| Scientific acceptance | pytest | `backend/tests/scientific/` | Full pipeline with reference data |
+| Scope | Tool and location |
+| --- | --- |
+| Backend unit/regression | pytest, `backend/tests/` and `backend/tests/unit/` |
+| Backend integration | pytest + PostgreSQL 16 testcontainers, `backend/tests/integration/` |
+| Scientific replay | opt-in pytest tests, `backend/tests/scientific/` |
+| Frontend | Vitest, React Testing Library, MSW, colocated tests and `frontend/tests/` |
+| ETL | pytest, `etl/tests/` |
+| API contract | `scripts/check_codegen_drift.py` |
 
-The frontend has no separate `unit/`, `integration/`, or `e2e/` subfolders. Most tests are
-colocated with their component under `frontend/src/`, and `frontend/tests/` is a flat folder of
-view-level integration tests (`SetupView`, `Stage2View`, `Stage3View`, `contract`, `staticSeo`,
-`indexHtml`, `lint-danger`) plus the shared MSW handlers (`handlers.ts`), the router test helper
-(`renderWithRouter.tsx`), and the Vitest setup (`setup.ts`). All frontend tests run under a single
-Vitest command. End-to-end coverage against a running stack is exercised manually, not by a
-committed frontend E2E suite.
+## Commands
 
-## Running Tests
+Backend (from `backend/`, with uv and Python 3.12+):
 
-### Backend unit tests
 ```bash
-cd backend && uv run pytest tests/unit/ -v
+uv sync
+uv run ruff check .
+uv run black --check .
+uv run mypy app
+uv run pytest
+uv run pytest --ignore=tests/integration --ignore=tests/scientific
 ```
 
-### Backend with coverage
+The default pytest configuration excludes scientific tests. Integration tests need Docker; they apply selected migrations to temporary PostgreSQL, not the live Supabase project. The migration-list regression test requires every migration to be accounted for in the integration fixture's apply/skip lists. The path-based exclusions above avoid relying on every integration test having a marker. For a focused unit run, pass the relevant test file or directory; tests are not all under `tests/unit/`.
+
+Frontend (from `frontend/`, with pnpm):
+
 ```bash
-cd backend && uv run pytest --cov=analysis --cov=app --cov=integrations --cov-report=term-missing -q
+pnpm install --frozen-lockfile
+pnpm lint
+pnpm format:check
+pnpm typecheck
+pnpm test
+pnpm build
 ```
 
-### Frontend tests (colocated + integration)
+ETL (from root, after activating the ETL virtual environment):
+
 ```bash
-cd frontend && pnpm test
+python -m pytest etl/tests/
 ```
 
-This runs `vitest run` across both the colocated `src/**/*.test.tsx` tests and the flat
-`frontend/tests/` integration tests. Add `--coverage` for a coverage report.
+The root `ruff.toml` provides a narrower Python 3.11 F/I ruleset for repository-level Python checks, distinct from the backend's Python 3.12 Ruff/Black configuration in `backend/pyproject.toml`. With Ruff installed, use `ruff check --config ruff.toml etl/` for a focused ETL lint check. Neither this ETL lint command nor the ETL pytest suite is currently an explicit CI/pre-commit gate. Do not assume these checks pass without running them.
 
-### End-to-end proof (manual, requires running stack)
+Shared (from root, after installing backend and frontend dependencies):
 
-There is no committed frontend E2E suite. End-to-end behavior is verified by driving the real UI
-against a running backend and database:
 ```bash
-# Start backend (separate terminal):
-cd backend && uv run uvicorn app.main:app --reload
-
-# Start frontend dev server (separate terminal):
-cd frontend && pnpm dev
+python scripts/check_codegen_drift.py
 ```
 
-## Scientific Acceptance Testing
+The drift script regenerates `backend/openapi.json` and the frontend API client, then checks their Git diff. The packaged backend analysis contract is not checked directly by this script; verify it against `shared/contracts/analysis.json` when editing the contract. Commit generator outputs together when the contract changes. The CI workflow runs backend and frontend checks plus codegen drift; it does not run the ETL suite or opt-in scientific tests. Coverage reporting requires additional coverage tooling; the current manifests do not declare pytest-cov or a Vitest coverage provider.
 
-The golden dataset tests in `backend/tests/scientific/` run the full pipeline with a known research case and assert that expected key targets and pathway terms appear in the results. This validates research-grade output against the literature.
+## Test design
 
-To run scientific tests:
+- Keep unit tests focused on pure stage math, validation, state transitions and edge cases; use injected doubles for external services.
+- Integration fixtures use real PostgreSQL. Do not rely on a production database or assume an in-memory SQLite fixture.
+- Frontend tests use TanStack Router; reuse `frontend/tests/renderWithRouter.tsx`, MSW handlers, and the existing test setup. Mock Cytoscape where jsdom lacks canvas rendering.
+- Test valid, rejected, empty, degraded and stale states separately. For scientific code, protect identity, provenance, target-set semantics and numerical results.
+- No automated browser E2E suite is committed. Exercise the running frontend/backend manually for complete user journeys, export delivery and chart appearance. The production build command is separate from the current frontend CI steps.
+
+## Scientific regression
+
+From `backend/`:
+
 ```bash
-cd backend && uv run pytest tests/scientific/ -m scientific -v
+uv run pytest tests/scientific/ -m scientific -v
 ```
 
-Scientific tests are not run in normal CI — they require a seeded database with real KNApSAcK compound data and live external API access.
+These tests seed a disposable PostgreSQL database using captured data and replay recorded external responses. The GD-1 Curcumin/colorectal-cancer test exercises the pipeline with captured fixtures; its guards prevent live Stage-3 client use. GD-2 tests replay unpublished reference data and skip when their intentionally untracked fixtures are absent. See the fixture support and replay modules for the exact assertions and substitutions.
 
-Reference: Mangul S, et al. Systematic benchmarking of omics computational tools. Nat Commun. 2019;10:1393.
+This is deterministic regression against captured data, not a fresh live-provider validation. Use separate controlled live runs when checking provider changes or reproducing published studies. Preserve fixture provenance and compare the documented research results in [validation](validation/); don't regenerate expected values just to make a test pass.
 
-## Test Architecture Decisions
+## Current limitations
 
-### Backend mocking strategy
-
-- **External HTTP** (ChEMBL, PubChem, STRING, UniProt, Open Targets, g:Profiler): patch `httpx.AsyncClient` via `unittest.mock.patch`. Use `AsyncMock` for `__aenter__`/`__aexit__`.
-- **Database session**: pass a real SQLite in-memory session via pytest fixture (see `backend/tests/conftest.py`).
-- **`with_retry`**: patch to a passthrough in unit tests to avoid sleep delays.
-- **Stage orchestration**: inject fake stage functions via `patch("analysis.pipeline.STAGE_RUNNERS", {N: fake_fn})`.
-
-### Frontend mocking strategy
-
-- **API layer**: use MSW v2 (`frontend/tests/handlers.ts`) for integration tests. Use `vi.mock` for unit tests that don't need the full HTTP stack.
-- **Cytoscape** (Stage 6, Stage 7 PPI graph): mock `react-cytoscapejs` in unit tests — jsdom has no canvas.
-- **Router**: wrap components in `MemoryRouter` from `react-router-dom` for unit tests.
-- **localStorage**: use `vi.stubGlobal('localStorage', ...)` or real localStorage with `afterEach(() => localStorage.clear())`.
-
-### TDD workflow
-
-New features and bug fixes follow Red-Green-Refactor:
-1. Write a failing test that describes the desired behavior
-2. Run it to confirm it fails (Red)
-3. Implement the minimal fix
-4. Run to confirm it passes (Green)
-5. Refactor if needed, keeping tests green
-
-## Coverage Targets
-
-| Layer | Target | Rationale |
-|---|---|---|
-| `analysis/stages/` | ≥90% | Core scientific algorithms — errors here affect research validity |
-| `integrations/` | ≥80% | External API clients — error paths must be tested |
-| `app/routers/` | ≥80% | All HTTP endpoints must have at least one integration test |
-| `app/repositories/` | ≥80% | ORM queries — dedup and upsert logic must be verified |
-| Frontend components | ≥70% | UI components tested via render + interaction |
-| Frontend hooks | ≥80% | State management hooks — success and error paths both covered |
-
-## Known Limitations
-
-- **Stage 6 / Stage 7 Cytoscape rendering**: canvas not available in jsdom. Unit tests mock the Cytoscape component. Visual rendering is only verified by the manual end-to-end proof against a running stack.
-- **End-to-end flows**: full pipeline runs and stage-result rendering require a running backend + database and are verified manually, not by an automated frontend test in CI.
-- **Scientific tests**: require live external APIs (PubChem, STRING, UniProt) and a fully seeded database. Run manually before major releases.
-
-### Stage 3 — Target Identification
-
-- **Human-only (9606) is a fixed-scope limitation.** All target resolution (UniProt client, ChEMBL
-  client, PubChem BioAssay client, Stage-3 resolution) filters to `organism_id:9606` internally.
-  A non-human UniProt accession is skipped and never persisted. This is not a user-tunable
-  parameter — `human_only` was deliberately removed from the contract's `target` param block.
-- **ChEMBL is load-bearing; PubChem BioAssay is supplementary.** If ChEMBL is unreachable, Stage 3
-  raises `ServiceUnavailableError` (503) and the stage fails. If PubChem BioAssay is unreachable,
-  it degrades to an empty result (`[]`) and Stage 3 continues with ChEMBL data only.
-- **Manual targets are run-scoped (no edge).** Both ways of adding a target by hand at Step 3 —
-  the plain add control and the SwissTargetPrediction (STP) paste-back — go through the same edit
-  path (`POST /analyses/{id}/stages/3/edit`, after resolving accessions via `POST /targets/validate`).
-  The target joins the stage's effective set and the **Target entity** persists as a canonical row,
-  but **no `compound_targets` edge is written** — a user-asserted/predicted link must never be
-  canonical (B4). There is no STP import endpoint.
-- **Edge precedence (measured edges only):** `chembl_bioactivity` > `pubchem_bioassay`. A measured
-  upsert never downgrades to a lower-precedence method. The `stp_import` value is legacy — the DB
-  CHECK still permits it, but no code writes it (STP is run-scoped; see above).
-
-### Stage 4 — Disease Target Collection
-
-- **Open Targets is an ETL-time source, not a live call.** Stage 4 reads the ETL-seeded
-  `disease_targets` snapshot (filtered by `min_score`, joined to `targets`, ordered by score) —
-  analogous to KNApSAcK on the compound side. A **live / dynamic disease-target fetch is future
-  work** (D1); the current stage is a database read of what the ETL loaded.
-- **Seeded diseases only; non-seeded diseases use the manual path.** A disease with no seeded
-  `disease_targets` rows yields an empty stage; targets are then added through the manual
-  disease-target path (`POST /analyses/{id}/stages/4/edit`, resolved via `POST /targets/validate`).
-  This is weak-but-valid — Stage 4 proceeds to its approval checkpoint with a count-0 honesty note
-  rather than hard-stopping (the only unconditional hard-stop is Stage 5, zero overlap).
-- **Overall association score only.** Datatype-filtered evidence scope (e.g. restricting to genetic
-  or known-drug evidence) is **not supported** (D2) — Stage 4 reads the single overall association
-  score the ETL seeded (`association_type = open_targets_overall`).
-- **Manual disease-targets carry no association score** (D3) and write **no `disease_targets`
-  edge**: the manual path persists the **Target** entity (canonical row) but the disease→target
-  link is run-scoped only (Software Lock §6.2-E).
-- **Human-only (9606) is fixed.** Stage 4 collects human targets only; this is not a tunable
-  parameter.
+The most recent recorded CI jobs failed before executing test steps ([issue #15](https://github.com/oscarjiro/herbaflow/issues/15)); Supabase Preview also reported migration history drift ([#16](https://github.com/oscarjiro/herbaflow/issues/16)). Verify a fresh run before calling the gates green. Scientific behavior is summarized in [backend architecture](backend.md); this guide owns test execution and verification, not a duplicate specification of each stage.

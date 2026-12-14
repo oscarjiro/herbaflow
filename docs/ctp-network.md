@@ -1,9 +1,7 @@
 # Compound–Target–Pathway (CTP) network
 
 This document explains the compound–target–pathway network that Herbaflow renders at the top of a
-completed analysis and exports as Cytoscape-importable tables. It is written to be quoted directly in a
-thesis methods section: it states what the network is, exactly how every node and edge is selected, what
-the counts mean, and why the construction follows standard network-pharmacology practice.
+completed analysis and exports as Cytoscape-importable tables. It documents the construction rules, scientific interpretation and limits of the graph.
 
 ## 1. What the network is
 
@@ -22,20 +20,21 @@ chemical inventory.
 
 | Node type | What it is | How it is selected |
 |-----------|------------|--------------------|
-| **Compound** | A plant small molecule | Kept only if, after target prediction, it acts on at least one *shared target* (defined below). Compounds with no shared target are omitted because they carry no edge into the mechanistic core. |
-| **Target** | A human protein (gene symbol shown) | The **shared-target set**: the intersection of the compounds' predicted targets and the disease's known targets. This is the mechanistic core of the network. |
+| **Compound** | A plant small molecule | Kept only if, after target collection, it has a recorded association with at least one *shared target* (defined below). Compounds with no shared target are omitted because they carry no edge into the mechanistic core. |
+| **Target** | A human protein (gene symbol shown) | The **shared-target set**: the intersection of the effective compound-side and disease-side target sets. This is the mechanistic core of the network. |
 | **Pathway** | An enriched biological process or pathway | A functional-enrichment term that is statistically over-represented among the shared targets after multiple-testing correction. |
 
 A target node additionally carries a **hub** flag (rendered as a distinct colour). A hub is a shared
 target that ranks among the most topologically central proteins in the protein–protein interaction
-network of the shared targets (see §4). Hubs are the proteins most likely to be the mechanistic
-bottlenecks of the therapy.
+network of the shared targets (see §4). Hubs are topological priorities for further investigation, not experimentally established therapeutic bottlenecks.
+
+The graph is emitted only when the run has compounds, nonempty overlap and nonempty enrichment. Manual-target-only runs have no C-T-P graph. Node display IDs prefer InChIKey (compound), gene symbol (target) and term ID (pathway); fallback identifiers are possible. Manual targets may appear in the overlap without a compound-target edge.
 
 ## 3. The two edge types
 
 | Edge | Meaning | Direction | Annotation |
 |------|---------|-----------|------------|
-| **compound → target** | The compound acts on the protein | compound to target | the prediction method (measured bioactivity or assay outcome) |
+| **compound → target** | A recorded compound-target association | compound to target | the recorded evidence method (`prediction_method` in the export) |
 | **target → pathway** | The protein is annotated to the enriched term | target to pathway | the term's multiple-testing-adjusted p-value |
 
 A compound–target edge is drawn only when its target is in the shared-target set, so the network never
@@ -52,15 +51,14 @@ method and a fixed, human-only (NCBI taxon 9606) scope.
 1. **Plant constituents.** The plant's compounds are taken from a curated phytochemical source
    (KNApSAcK) for a selected plant, or supplied directly by the researcher.
 2. **Druglikeness screening.** Compounds are filtered by physicochemical druglikeness descriptors
-   (Lipinski and related rules) computed with RDKit, so the network is built from plausibly bioavailable
-   molecules.
-3. **Compound target prediction.** For each compound, human targets are collected from measured
+   (Lipinski and related rules) computed with RDKit, so the network uses the screened set, subject to configured exceptions. Drug-likeness is not proof of bioavailability.
+3. **Compound target collection.** For each compound, human targets are collected from measured
    bioactivity in ChEMBL (filtered by a potency cutoff, pChEMBL) together with active outcomes in PubChem
    BioAssay. This yields the set of proteins each compound is evidenced to act on.
 4. **Disease target collection.** The disease's associated human proteins are taken from Open Targets,
    keeping associations at or above a minimum association score.
 5. **Shared targets (the overlap).** The shared-target set is the plain set intersection of the
-   compound-predicted targets and the disease targets, computed on a stable protein identifier (the
+   compound-side targets and the disease targets, computed on a stable protein identifier (the
    UniProt-canonical target). These shared proteins are where the plant's chemistry and the disease
    biology coincide, and they become the **target** nodes of the network.
 6. **Protein–protein interaction network.** The shared targets are submitted to STRING to obtain their
@@ -115,10 +113,9 @@ inventory.
 ## 7. How to read the figure
 
 - The layout is concentric: shared targets sit toward the centre, compounds in the middle ring, and
-  pathways and disease nodes on the outer ring, so the eye moves compound → target → pathway outward.
-- Hub targets are drawn in a distinct colour. A pathway linked to many hubs is a process the therapy is
-  most strongly predicted to modulate.
-- A compound connected to many shared targets is a candidate multi-target constituent; a target
+  pathways on the outer ring, so the eye moves compound → target → pathway outward.
+- Hub targets are drawn in a distinct colour. A pathway linked to many hubs is a hypothesis for follow-up, not a measure of therapeutic modulation.
+- A compound connected to many shared targets is a candidate multi-target constituent in the recorded evidence; a target
   connected to many compounds is a convergence point of the plant's chemistry.
 
 The interactive view supports hover tooltips, zoom, and fit-to-view, and exports to a transparent-

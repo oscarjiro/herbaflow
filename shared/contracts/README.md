@@ -1,17 +1,9 @@
-# Cross-stack contracts
+# Analysis contract
 
-Language-neutral JSON consumed by **both** stacks. This is the single upstream source for
-analysis-domain vocabularies and pipeline-parameter bounds.
+[`analysis.json`](analysis.json) is the canonical language-neutral JSON Schema for the pipeline's modes, stage states, parameter definitions, limits and display/source metadata.
 
-- **Backend** (`/backend`, Python) reads the contract through `app/contracts.py` (vocabularies +
-  parameter bounds). This is the backend read side.
-- **Frontend** (`/frontend`, TypeScript) will consume the same file via its own reader; that half
-  arrives with the components that need it.
+- The backend reads it through [app/contracts.py](../../backend/app/contracts.py). The checked-in [packaged copy](../../backend/app/generated/analysis_contract.json) is the fallback when the monorepo path is unavailable (for example, an isolated service deployment). Keep the copy identical to the canonical file.
+- The frontend imports the canonical file in [src/contract/index.ts](../../frontend/src/contract/index.ts) and uses the label helpers in the same directory.
+- The database mode constraint is checked against the contract by [test_contract_agreement.py](../../backend/tests/test_contract_agreement.py). Contract tests also check schema validity and selected defaults/bounds.
 
-Changing a value here changes every layer that consumes it. The matching DB `CHECK` constraint
-lives in `supabase/migrations/` and is verified against the contract by an agreement test
-(`backend/tests/test_contract_agreement.py`).
-
-| File | Defines |
-|---|---|
-| `analysis.json` | JSON Schema (draft 2020-12). `$defs`: `mode` (`analysis_runs.mode`), `stage_state`, `run_status_flat` + `stage_phase` (the run-status vocabulary; the DB column stays free text), and `pipeline_parameters` bounds. |
+When changing the contract, review both readers, any matching database constraints and the scientific meaning of the change. Update the packaged copy, regenerate OpenAPI and frontend API artifacts as needed, and run the gates in [testing](../../docs/testing.md). The current OpenAPI drift script checks the generated OpenAPI/client output, not the packaged JSON copy directly.

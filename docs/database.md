@@ -1,7 +1,7 @@
 # Database Schema
 
 PostgreSQL via Supabase. All tables use snake_case. All timestamps are `timestamptz`.
-9 tables total.
+9 application tables in the checked-in migration sequence. This is a source-level schema reference; the live schema and migration ledger must be verified separately.
 
 ---
 
@@ -1008,81 +1008,32 @@ so the search remains two DB round-trips regardless of page size.
 
 ## Results-handoff export (read-only)
 
-The capstone export is a **stateless, on-demand read** of the run's persisted
-`analysis_runs.stage_results` jsonb plus a batch lookup of the referenced `compounds` / `targets`
-rows. It is available only when `analysis_runs.status = 'complete'` (else **409**). It adds **no
-table, no column, and no migration** — it reshapes data that already exists. The de-UUID node ids
-(compound = InChIKey, target = gene symbol, pathway = term id) are a **presentation transform**
-applied at read time, never persisted; the chart PNGs are **generated on the fly** at export, with
-**one exception**: the Stage-6 protein-protein interaction figure is STRING's own server-rendered
-network image, fetched **during Stage 6** (where STRING is already called) and persisted base64 under
-`stage_results["6"].network_image`. It rides the existing Redo/staleness machinery (cleared when
-Stage 6 is reset), so it needs **no migration**. The export reads those stored bytes and falls back
-to an on-the-fly matplotlib render when the field is absent. That field is **stripped from the
-`GET /analyses/{id}` poll payload** (read-time only, the ORM row keeps it) so repeated polls stay lean.
+Exports assemble persisted run results and referenced entity records; they do not create database tables or query scientific providers again. See [backend architecture](backend.md) for the export boundaries and [C-T-P network](ctp-network.md) for graph semantics.
 
-It is served as **four downloadable bundles** (each its own endpoint):
+A completed run exposes the following downloads under `/analyses/{id}/export/`:
 
-| Bundle | Endpoint | Contents |
-|---|---|---|
-| Report | `…/export/report.md` | `report.md` only |
-| Network & docking | `…/export/network-and-docking.zip` | C-T-P node/edge CSVs + PPI node/edge CSVs + `docking.csv` + the network PNGs + a `README.md` with a Cytoscape-import guide and a per-column glossary |
-| Stages | `…/export/stages.zip` | per-stage S1–S8 CSVs (empty stage → header + `# note`) + the per-stage chart PNGs + a `README.md` mapping each CSV to its PNG(s) with a column glossary |
-| All results | `…/export/all-results.zip` | everything above + the report + a root `README.md`; the two sub-bundle READMEs are **embedded** at `network-and-docking/README.md` and `stages/README.md` |
+| Artifact | Contents |
+|---|---|
+| `report.md` | Research report |
+| `network.zip` | C-T-P node/edge CSVs, optional graph PNG, README; available only when compounds, overlap and enrichment are present |
+| `stages.zip` | Applicable stage CSVs, PPI node data, available figures and README |
+| `all-results.zip` | Report, stages and conditional network subdirectories, with READMEs |
 
-Downloads carry **branded** filenames — `herbaflow_{plant-slug}_{disease-slug}_{date}_…` (no UUID),
-derived from the run labels (`bundle_slug` in `results_handoff.py`).
+The generalized filename endpoint serves only assembled artifacts. Unknown or absent artifacts return 404. The separate `/analyses/{id}/ctp-graph` JSON endpoint serves the graph for the interactive view, returning an empty graph when C-T-P is not applicable. Incomplete runs return 409 for completed-run export requests.
 
-Per-artifact endpoints also exist: the graph/stage CSVs (`…/export/ctp-nodes.csv`,
-`…/export/ctp-edges.csv`, `…/export/docking.csv`, `…/export/stage6_ppi_nodes.csv`) and one
-generalized `…/export/{filename}` that serves any single per-stage CSV (`text/csv`) or rendered
-chart PNG (`image/png`) by its deterministic filename, 404-ing an unknown or undrawable artifact.
+Graph display IDs prefer InChIKey for compounds and gene symbol for targets, with fallbacks to names/accessions or UUIDs. Term IDs identify enriched pathways. These display IDs are not new database identities. Exports reuse persisted results and entity lookups; the stored STRING image is preferred when available, with a local-render fallback. The image is excluded from the regular run polling payload.
 
-`GET /analyses/{id}/ctp-graph` returns the same compound-target-pathway graph as **JSON**
-(`{nodes, edges}`) for interactive frontend rendering — it reuses the one graph-data home
-(`build_ctp_graph`) and the same complete-only guard (409 when the run is not complete, 404 when
-the id is missing). It is **not** under `/export/` (it is data, not a download, so no
-`Content-Disposition`). A compound-free run (`manual_targets`) returns an empty graph
-(`{"nodes": [], "edges": []}`).
-
-Node-id and edge shapes (de-UUID'd; edge endpoints reference node ids, so Cytoscape imports them
-directly):
-
-| Artifact | Built from | Shape |
-|---|---|---|
-| `ctp-nodes.csv` | `stage_results` 5 (overlap), 7 (hubs), 3 (compound_targets), 8 (terms) | one row per compound / target / pathway node — node id is the InChIKey (compounds; a `smiles` column rides along) / gene symbol (targets) / term id (pathways). Compounds are those with a Stage-3 edge **into** a Stage-5 overlap target; targets are the overlap set (Stage-7 hubs flagged); pathways are the Stage-8 enriched terms. |
-| `ctp-edges.csv` | `stage_results` 3 + 5 + 8 | `source, target, interaction, …` — compound→target edges into the overlap (carry the winning `prediction_method`) and target→pathway edges from each term's `intersection` gene list (carry the corrected `p_value`); endpoints are node ids, not UUIDs. |
-| `docking.csv` | `stage_results` 7 + 3 + `targets` | one row per Stage-7 hub × binding compound. **`alphafold_id` = the hub's UniProt accession** (AlphaFold is keyed by accession; PDB structure ids are deferred); a `source_url` column deep-links to the AlphaFold model page. |
-| `stage8_enrichment.csv` | `stage_results` 8 | one combined per-term CSV (the `source` column distinguishes GO/KEGG/Reactome/WP) with a derived `source_url` per term (GO→QuickGO, KEGG→kegg.jp, REAC→Reactome, WP→WikiPathways). |
-| `report.md` | `run_meta` + `parameters` + `stage_results` + labels | **Research-grade** markdown built from a structured report model (`report.py`) by a markdown renderer (a PDF renderer can consume the same model later). Each stage leads with an interpretive **finding** (not a bare count), humanized parameters carry units + descriptions, data sources are markdown **links** (pseudo-sources stay plain), small preview tables (top hubs, top terms) point at the full CSVs, and the footer uses the configured `frontend_url` (omitted when unset). No UUIDs in the body. |
-
-**Provenance is labels-only.** The report records *when* data was fetched (external source names
-+ per-stage `source_url`s) and links to each record, but **not** which external release produced it
-— there is no `source_snapshots` table (see "Tables that do not exist") and the export does not add
-one. This is a documented limitation, stated in `report.md` itself.
-
----
+Provenance records source links and retrieval information, not a complete external release snapshot. The current schema has no source-snapshot table, so exact replication of live external results requires separately retained research inputs.
 
 ## ETL build order
 
-```
-1. plants
-2. compounds
-3. plant_compounds
-4. targets
-5. compound_targets
-6. diseases
-7. disease_targets
-8. analysis_runs  (created at runtime by the backend)
-```
+See [ETL overview](../etl/README.md) and [loader](../etl/load/README.md). The loader writes six entity/association tables. Runtime compound-target edges and analysis runs are created by the application, not imported as ETL seeds. Alias CSVs remain research outputs, not live alias tables.
 
 ---
 
 ## Migrations
 
-The schema is represented by a single clean ordered baseline in `supabase/migrations/`,
-diff-verified schema-equivalent to the live database. It supersedes the earlier
-incremental ledger.
+The checked-in schema starts from an ordered baseline in `supabase/migrations/` and applies later migrations. Historical schema-equivalence checks do not establish current deployment equivalence; the recorded Supabase Preview migration-history mismatch is tracked in [issue #16](https://github.com/oscarjiro/herbaflow/issues/16).
 
 ```
 20260608000001_baseline_extensions_functions.sql   rls_auto_enable() event-trigger function
@@ -1106,7 +1057,10 @@ Later migrations (applied on top of the baseline):
 20260702000001_wave3_schema_trim.sql               drops canonical_key/qed_score/source_id/idempotency_key,
                                                      the four *_aliases tables, and source_systems;
                                                      adds plants.gbif_key; hardens the natural keys
-20260706000001_null_biologic_smiles.sql            nulls the placeholder SMILES on the 7 InChIKey-less biologic compounds
+20260706000001_null_biologic_smiles.sql            nulls placeholder SMILES on 7 InChIKey-less biologic compounds
+20260714000001_compound_connectivity_key_and_validation_status.sql
+                                                     adds connectivity_key and its index; permits unvalidated compounds
+20260714000002_compound_source_name.sql           adds nullable compound source_name
 ```
 
 Tables are created first and all foreign keys added last, so the set replays in order on a

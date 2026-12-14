@@ -24,14 +24,14 @@ The pipeline runs in eight stages, from compound collection through drug‑liken
 Design‑relevant consequences of that shape:
 
 - **Eight stages means eight result surfaces**, each needing a table, a parameter panel, and usually a figure. Layout has to stay legible when repeated eight times.
-- **Every stage is inspectable and re‑runnable**, so parameter controls are primary UI, not settings buried in a menu.
+- **Applicable stages are inspectable and can be rerun according to the run's entry mode**, so parameter controls are primary UI, not settings buried in a menu.
 - **Stages can be empty or not applicable**, so empty and disabled states are first‑class, not edge cases.
 
 **What makes it different.**
 
-- **Reviewable, not black‑boxed.** Every step is configurable and inspectable. A scientist can audit and tweak what an automated pipeline would normally hide.
-- **Traceable provenance.** Each association in the final network carries its source databases and the parameters that produced it.
-- **Built for thesis‑grade rigour.** Currently bounded by static plant/disease/metabolite/target databases; molecular docking is not yet automated. The product makes a virtue of these limits by surfacing them clearly in the UI.
+- **Reviewable, not black‑boxed.** Applicable results and available parameters are inspectable. A scientist can audit and tweak what an automated pipeline would normally hide.
+- **Traceable provenance.** The result views and exports surface available source and parameter context. The network's edge types retain evidence methods or adjusted p-values where applicable.
+- **Built for thesis‑grade rigour.** Catalog data is seeded by ETL, while analysis also calls external scientific providers. Molecular docking is not part of the application. The product makes a virtue of these limits by surfacing them clearly in the UI.
 
 **Audience.** Mixed — technical (bioinformaticians, comp‑bio students) and non‑technical (wet‑lab researchers, faculty, students using it for literature review).
 
@@ -148,7 +148,7 @@ Status colors are *muted earth tones* (moss green, ochre, terracotta), never sat
 
 ASCII is the one ornamental tool we allow. Three sanctioned uses:
 
-1. **The rotating double helix** — landing hero only, rendered as an **atmospheric background sweep** (diagonal, radial‑masked, very low contrast). It is the dominant visual but it is *behind* the content, not framed as a figure. Use the `<ascii-dna chars="dots">` variant for this case; the default character set is for stand‑alone figures (which we currently don't ship).
+1. **The rotating double helix** — landing hero only, rendered as an **atmospheric background sweep** (diagonal, radial‑masked, very low contrast). It is the dominant visual but it is *behind* the content, not framed as a figure. The standalone mockup uses the `<ascii-dna chars="dots">` variant; the current React app uses `LandingHero` and `useAsciiDna` with a Draco-compressed model. the default character set is for stand‑alone figures (which we currently don't ship).
 2. **Rule lines** — `————` (em‑dash sequence) used between sections instead of horizontal hairlines, in monospace.
 3. **Bracket framings** — `[ CLUSTER 02 ]`, `< 14 targets >` for inline metadata where a badge would feel too UI‑ish.
 
@@ -160,8 +160,8 @@ Never write ASCII boxes, ASCII bullets, or ASCII art that mimics imagery a real 
 
 - **The mockups in `pages/` predate the shipped frontend.** They were the design target, and the
   application has moved since. Treat them as indicative of intent, not as a description of the
-  current UI. The tokens in `colors_and_type.css` are kept in sync; the mockup markup is not.
-- Static reference databases. The UI surfaces result counts so users can judge coverage.
-- Molecular docking is not run in‑app. Results export in a form other docking tools can consume.
+  current UI. The standalone token stylesheet and mockup markup are historical references; confirm values against the actual frontend before reuse.
+- Catalog snapshots and external provider coverage constrain results. The UI surfaces result counts so users can judge coverage.
+- Molecular docking is not run in-app. Current exports provide research tables, reports, network data and figures.
 - Solo thesis project, so the system is scoped to landing, analysis, about, and the in‑product
   primitives. No auth, billing, or dashboards.
