@@ -1,10 +1,11 @@
 # Herbaflow
 
-Herbaflow is a network-pharmacology platform for Indonesian medicinal plants. It maps the
-relationships between plants, their compounds, protein targets, and diseases, then runs an 8-stage
-analysis pipeline and exports the results in formats other research tools can read.
+Herbaflow is a full-stack network-pharmacology research platform built as an undergraduate thesis.
+It automates an eight-stage workflow for Indonesian medicinal plants, connecting their compounds to
+protein targets and disease-associated pathways. Researchers can inspect intermediate results and
+export reproducible research artifacts without assembling the analysis across separate tools.
 
-[Application](https://herbaflow-oscarjiro.vercel.app) (current availability not verified) · [Scientific validation](#scientific-validation) · [Local setup](#running-locally)
+[Live application](https://herbaflow-oscarjiro.vercel.app) · [Scientific validation](#scientific-validation) · [Local setup](#running-locally)
 
 ## What it does
 
@@ -29,6 +30,12 @@ and Cytoscape-importable network files.
 
 You can also skip the earlier stages by entering compounds (as SMILES or InChIKey) or protein targets
 (as gene symbols or UniProt accessions) directly.
+
+## Example research output
+
+![Compound-target-pathway network from the preserved curcumin and colorectal cancer validation run](docs/validation/golden-curcumin-crc/artifacts/network-and-docking/ctp-network.png)
+
+*Historical validation artifact, not a live rerun. See the [validation report](docs/validation/golden-curcumin-crc/report.md) and [network export files](docs/validation/golden-curcumin-crc/artifacts/network-and-docking/).*
 
 ## Stack
 
@@ -91,7 +98,7 @@ These are historical, scoped research evaluations, not live reruns, clinical val
 
 ## Status
 
-Herbaflow was built as an undergraduate thesis project and is now maintained occasionally. The checked-in deployment configuration targets Vercel services and Supabase; current live availability and data freshness are not independently verified. Open work is tracked in [GitHub Issues](https://github.com/oscarjiro/herbaflow/issues). Outputs are research hypotheses, not clinical recommendations.
+Herbaflow was built as an undergraduate thesis project and is now maintained occasionally. The checked-in deployment configuration targets Vercel services and Supabase; the live application is provided as-is, and source data are versioned snapshots rather than a continuously refreshed catalog. Open work is tracked in [GitHub Issues](https://github.com/oscarjiro/herbaflow/issues). Outputs are research hypotheses, not clinical recommendations.
 
 ## Documentation
 
