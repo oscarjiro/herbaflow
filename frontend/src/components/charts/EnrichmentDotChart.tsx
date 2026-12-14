@@ -2,8 +2,8 @@
  * EnrichmentDotChart — tabbed Plotly bubble plot of pathway enrichment.
  *
  * One tab per annotation source present (GO:BP / GO:MF / GO:CC / KEGG / REAC /
- * WP), labeled via ENRICHMENT_SOURCE_LABELS. Each bubble: x = -log10 p,
- * y = term, size = gene count, color = -log10 p on a Viridis colorbar. The
+ * WP), labeled via ENRICHMENT_SOURCE_LABELS. Each bubble uses GeneRatio, gene
+ * count, and adjusted-p significance; legacy results retain a labeled significance axis. The
  * active tab is what ChartFrame's Download PNG exports.
  */
 import { useMemo, useState } from "react";
@@ -29,7 +29,8 @@ export function EnrichmentDotChart({ terms, onGraphDiv }: Props) {
   // groups is non-empty at this point; fallback to first group when active key
   // is not found (e.g. immediately after state initialization on an empty string).
   const current = groups.find((g) => g.source === active) ?? groups[0]!;
-  const height = Math.max(280, current.terms.slice(0, 20).length * 26);
+  const plot = buildEnrichmentBubble(current.terms);
+  const height = Math.max(280, plot.pointCount * 26);
 
   return (
     <div className="flex flex-col gap-3">
@@ -43,10 +44,10 @@ export function EnrichmentDotChart({ terms, onGraphDiv }: Props) {
         </TabsList>
       </Tabs>
       <PlotlyChart
-        data={buildEnrichmentBubble(current.terms)}
+        data={plot.data}
         layout={{
-          xaxis: { title: { text: "Significance (-log10 p-value)" } },
-          yaxis: { automargin: true },
+          xaxis: { title: { text: plot.xTitle } },
+          yaxis: { automargin: true, autorange: "reversed" },
           margin: { l: 8, r: 16, t: 8, b: 48 },
         }}
         height={height}

@@ -240,7 +240,9 @@ export function Stage8View({ data }: { data: AnalysisRead }) {
               source: t.source,
               name: t.name,
               p_value: t.p_value,
-              intersection_size: t.intersection_size,
+              intersection_size:
+                t.intersection_size ?? (Array.isArray(t.intersection) ? t.intersection.length : NaN),
+              query_size: t.query_size,
             }))}
             onGraphDiv={(gd) => (gdRef.current = gd)}
           />

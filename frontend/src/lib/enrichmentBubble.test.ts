@@ -14,13 +14,40 @@ describe("enrichmentBubble", () => {
     expect(groups[0]!.label).toBe("Biological Process");
     expect(groups.find((g) => g.source === "GO:MF")).toBeUndefined();
   });
-  it("encodes x=-log10p, size=intersection, color=-log10p with a viridis colorbar", () => {
+  it("uses an honest legacy significance axis without a redundant colorbar", () => {
+    const plot = buildEnrichmentBubble(terms.filter((t) => t.source === "GO:BP"));
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const [trace] = buildEnrichmentBubble(terms.filter((t) => t.source === "GO:BP")) as any[];
-    expect(trace.mode).toBe("markers");
-    expect(trace.x[0]).toBeCloseTo(8); // -log10(1e-8)
+    const [trace] = plot.data as any[];
+    expect(plot.xTitle).toContain("GeneRatio unavailable");
+    expect(trace.x[0]).toBeCloseTo(8);
     expect(trace.marker.size).toEqual([12, 5]);
+    expect(trace.marker.showscale).toBe(false);
+  });
+
+  it("uses the per-term denominator, intersection count, and significance", () => {
+    const plot = buildEnrichmentBubble([
+      { ...terms[0]!, query_size: 16 },
+      { ...terms[1]!, query_size: 25 },
+    ]);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const [trace] = plot.data as any[];
+    expect(plot.xTitle).toContain("GeneRatio");
+    expect(trace.x).toEqual([0.75, 0.2]);
+    expect(trace.marker.size).toEqual([12, 5]);
+    expect(trace.marker.color).toEqual([8, 4]);
     expect(trace.marker.colorscale).toBe("Viridis");
     expect(trace.marker.showscale).toBe(true);
+  });
+
+  it("does not fabricate a denominator or drop a zero adjusted p-value", () => {
+    const plot = buildEnrichmentBubble([
+      { ...terms[0]!, query_size: 0, p_value: 0 },
+      { ...terms[1]!, p_value: -1 },
+    ]);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const [trace] = plot.data as any[];
+    expect(plot.pointCount).toBe(1);
+    expect(plot.xTitle).toContain("GeneRatio unavailable");
+    expect(trace.x).toEqual([300]);
   });
 });
