@@ -488,6 +488,18 @@ def _stage_has_chart_data(n: int, sr: dict[str, Any]) -> bool:
     return True
 
 
+def _report_sources(
+    stage: int, stage_results: dict[str, Any], input_modes: dict[str, Any]
+) -> list[SourceLink]:
+    user_provided = _is_up(stage, input_modes)
+    sources = contracts.stage_sources(stage, user_provided=user_provided)
+    if stage == 1 and not user_provided:
+        contributing = (stage_results.get("1") or {}).get("contributing_sources")
+        if isinstance(contributing, list):
+            sources = [s for s in sources if s["name"] in contributing]
+    return [SourceLink(name=str(s["name"]), url=s.get("url")) for s in sources]
+
+
 def build_report_model(
     run_meta: dict[str, Any],
     params: dict[str, Any],
@@ -533,10 +545,7 @@ def build_report_model(
                     if group is not None and isinstance(gvals, dict) and gvals
                     else []
                 ),
-                sources=[
-                    SourceLink(name=str(s["name"]), url=s.get("url"))
-                    for s in contracts.stage_sources(n, user_provided=_is_up(n, im))
-                ],
+                sources=_report_sources(n, stage_results or {}, im),
                 figure=(
                     fig_for.get(n)
                     if n not in _CHART_REQUIRES_DATA

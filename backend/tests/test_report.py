@@ -474,3 +474,40 @@ def test_non_empty_network_stages_keep_figure_reference():
     assert s6.figure == "stage6_ppi.png", "Stage 6 figure missing for non-empty stage"
     assert s7.figure == "stage7_hubs.png", "Stage 7 figure missing for non-empty stage"
     assert s8.figure == "stage8_enrichment_BP.png", "Stage 8 figure missing for non-empty stage"
+
+
+def test_stage1_report_sources_follow_contributing_sources():
+    cases = [
+        ({}, ["KNApSAcK", "PubChem"]),
+        ({"contributing_sources": None}, ["KNApSAcK", "PubChem"]),
+        ({"contributing_sources": []}, []),
+        ({"contributing_sources": ["KNApSAcK"]}, ["KNApSAcK"]),
+        ({"contributing_sources": ["PubChem"]}, ["PubChem"]),
+        ({"contributing_sources": ["PubChem", "KNApSAcK", "Unknown"]}, ["KNApSAcK", "PubChem"]),
+    ]
+    for provenance, expected in cases:
+        m = report.build_report_model(
+            {"mode": "auto"},
+            {},
+            {**SR, "1": {**SR["1"], **provenance}},
+            {"plant": "P", "disease": "D"},
+            input_modes={"plant": "selection", "disease": "selection"},
+            frontend_url="u",
+            figures=[],
+        )
+        s1 = next(s for s in m.stages if s.n == 1)
+        assert [s.name for s in s1.sources] == expected
+
+
+def test_stage1_manual_report_sources_keep_manual_resolution_source():
+    m = report.build_report_model(
+        {"mode": "auto"},
+        {},
+        {**SR, "1": {**SR["1"], "contributing_sources": []}},
+        {"plant": "P", "disease": "D"},
+        input_modes={"plant": "manual_compounds", "disease": "selection"},
+        frontend_url="u",
+        figures=[],
+    )
+    s1 = next(s for s in m.stages if s.n == 1)
+    assert [s.name for s in s1.sources] == ["PubChem (manual compound resolution)"]
