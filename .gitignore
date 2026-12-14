@@ -104,8 +104,7 @@ docs/validation/golden-hito-pancreatic/
 
 # =========================
 # AGENT / ASSISTANT TOOLING
-# Personal overrides (*.local.md) stay private; the shared CLAUDE.md / AGENTS.md
-# instruction files ARE tracked.
+# Personal overrides (*.local.md) stay private; shared CLAUDE.md files are tracked.
 # =========================
 .claude/
 .codex/
