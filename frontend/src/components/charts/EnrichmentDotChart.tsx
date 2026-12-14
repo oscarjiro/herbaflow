@@ -47,7 +47,14 @@ export function EnrichmentDotChart({ terms, onGraphDiv }: Props) {
         data={plot.data}
         layout={{
           xaxis: { title: { text: plot.xTitle } },
-          yaxis: { automargin: true, autorange: "reversed" },
+          yaxis: {
+            type: "linear",
+            automargin: true,
+            autorange: "reversed",
+            tickmode: "array",
+            tickvals: plot.yTickLabels.map((_, i) => i),
+            ticktext: plot.yTickLabels,
+          },
           margin: { l: 8, r: 16, t: 8, b: 48 },
         }}
         height={height}

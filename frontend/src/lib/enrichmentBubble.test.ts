@@ -39,6 +39,18 @@ describe("enrichmentBubble", () => {
     expect(trace.marker.showscale).toBe(true);
   });
 
+  it("keeps distinct rows for terms sharing a display name", () => {
+    const plot = buildEnrichmentBubble([
+      { ...terms[1]!, name: "same label", query_size: 25 },
+      { ...terms[0]!, name: "same label", query_size: 16 },
+    ]);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const [trace] = plot.data as any[];
+    expect(plot.yTickLabels).toEqual(["same label", "same label"]);
+    expect(trace.y).toEqual([0, 1]);
+    expect(trace.x).toEqual([0.75, 0.2]);
+  });
+
   it("does not fabricate a denominator or drop a zero adjusted p-value", () => {
     const plot = buildEnrichmentBubble([
       { ...terms[0]!, query_size: 0, p_value: 0 },

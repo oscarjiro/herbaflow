@@ -48,6 +48,7 @@ export function buildEnrichmentBubble(terms: EnrichmentDotEntry[]): {
   data: Data[];
   xTitle: string;
   pointCount: number;
+  yTickLabels: string[];
 } {
   const spec = ENRICHMENT_PLOT;
   const top = terms.filter(plottable).sort((a, b) => a.p_value - b.p_value).slice(0, spec.max_terms);
@@ -57,12 +58,14 @@ export function buildEnrichmentBubble(terms: EnrichmentDotEntry[]): {
   return {
     xTitle: useRatio ? spec.ratio_label : spec.legacy_label,
     pointCount: top.length,
+    yTickLabels: top.map((t) => t.name),
     data: [
       {
         type: "scatter",
         mode: "markers",
         x: useRatio ? ratios.map((r) => r!) : significance,
-        y: top.map((t) => t.name),
+        // Separate rows even when distinct terms share a display name.
+        y: top.map((_, i) => i),
         text: top.map(
           (t) => `${t.name}<br>genes: ${t.intersection_size}<br>adjusted p: ${t.p_value.toExponential(3)}`,
         ),
