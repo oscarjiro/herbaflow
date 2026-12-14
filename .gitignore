@@ -86,6 +86,8 @@ frontend/playwright-report/
 # =========================
 etl/**/cache/
 etl/**/out/pages/
+# Historical pre-patch snapshots are archived outside the working tree.
+/etl/compounds/04_enrich/out/backup_pre_patch_*/
 
 # =========================
 # DESIGN SYSTEM — working artifacts (the system itself IS tracked)
