@@ -31,7 +31,6 @@ class ExportArtifacts:
     ctp_nodes: str
     ctp_edges: str
     ppi_nodes: str
-    ppi_edges: str
     slug: str = "herbaflow_analysis"
     network_png: bytes | None = None
     stage_pngs: dict[str, bytes] = field(default_factory=dict)
@@ -292,10 +291,9 @@ async def assemble_export(session: AsyncSession, analysis_id: uuid.UUID) -> Expo
         stage_csvs={
             n: rh.build_stage_csv(n, sr, compounds_by_id, targets_by_id) for n in range(1, 9)
         },
-        ctp_nodes=(rh.build_ctp_nodes(sr, compounds_by_id, targets_by_id) if ctp_emittable else ""),
-        ctp_edges=(rh.build_ctp_edges(sr, compounds_by_id, targets_by_id) if ctp_emittable else ""),
+        ctp_nodes=(rh.build_ctp_nodes(ctp_graph) if ctp_emittable else ""),
+        ctp_edges=(rh.build_ctp_edges(ctp_graph) if ctp_emittable else ""),
         ppi_nodes=rh.build_ppi_nodes(sr),
-        ppi_edges=rh.build_ppi_edges(sr),
         slug=rh.bundle_slug(labels, run.completed_at),
         network_png=network_png,
         stage_pngs=stage_pngs,

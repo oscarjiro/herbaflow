@@ -74,7 +74,6 @@ def _artifacts(input_modes: dict[str, Any]) -> ExportArtifacts:
         ctp_nodes="ctp_nodes",
         ctp_edges="ctp_edges",
         ppi_nodes="ppi_nodes",
-        ppi_edges="ppi_edges",
         input_modes=input_modes,
     )
 
@@ -161,7 +160,6 @@ def _ctp_artifacts(
         ctp_nodes="ctp_nodes_content",
         ctp_edges="ctp_edges_content",
         ppi_nodes="ppi_nodes",
-        ppi_edges="ppi_edges",
         has_compounds=has_compounds,
         stage_results=stage_results,
     )

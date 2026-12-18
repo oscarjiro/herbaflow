@@ -220,8 +220,19 @@ async def test_bundle_endpoints(client, seed_complete_run):
 
 
 @pytest.mark.asyncio
-async def test_assemble_export_shape(engine, seed_complete_run):
+async def test_assemble_export_shape(engine, seed_complete_run, monkeypatch):
+    from app.pipeline import results_handoff as rh
     from app.services.export import assemble_export
+
+    original = rh.build_ctp_graph
+    calls = 0
+
+    def counted_graph(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(rh, "build_ctp_graph", counted_graph)
 
     maker = async_sessionmaker(engine, expire_on_commit=False)
     async with maker() as session:
@@ -230,7 +241,8 @@ async def test_assemble_export_shape(engine, seed_complete_run):
     assert "VFLDPWHFBUODDF-FCXRPNKRSA-N,CURCUMIN,true" in art.stage_csvs[2]
     assert "BSYNRYMUTXBXSQ-UHFFFAOYSA-N,ASPIRIN,false" in art.stage_csvs[2]
     assert art.stage_csvs[5].splitlines()[0] == "gene_symbol,uniprot_accession,opentargets_score"
-    assert art.ppi_edges.splitlines()[0] == "source,target,confidence"
+    assert art.stage_csvs[6].splitlines()[0] == "source,target,confidence"
+    assert calls == 1
     with zipfile.ZipFile(io.BytesIO(art.network_bundle())) as zf:
         assert "ctp-nodes.csv" in zf.namelist()
 
