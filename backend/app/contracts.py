@@ -37,6 +37,11 @@ def _defs() -> dict[str, Any]:
     return cast(dict[str, Any], raw()["$defs"])
 
 
+def enrichment_plot() -> dict[str, Any]:
+    """Shared display specification for enrichment dot plots."""
+    return cast(dict[str, Any], _defs()["enrichment_plot"]["const"])
+
+
 def modes() -> tuple[str, ...]:
     return tuple(_defs()["mode"]["enum"])
 

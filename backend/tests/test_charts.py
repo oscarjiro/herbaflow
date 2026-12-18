@@ -465,3 +465,28 @@ def test_ctp_render_small_returns_png():
 def test_ctp_render_no_edges_returns_none():
     """render_ctp_network returns None when there are no edges."""
     assert charts.render_ctp_network({"nodes": [], "edges": []}) is None
+
+
+def test_enrichment_plot_values_use_provider_denominator_and_count():
+    terms = [
+        {"p_value": 0.01, "query_size": 10, "intersection_size": 2, "intersection": ["A"]},
+        {"p_value": 0.0001, "query_size": 8, "intersection_size": 6, "intersection": []},
+        {"p_value": -1, "query_size": 8, "intersection_size": 6},
+    ]
+    rows, use_ratio = charts.enrichment_plot_rows(terms)
+    assert use_ratio
+    assert [r["ratio"] for r in rows] == [0.75, 0.2]
+    assert [r["count"] for r in rows] == [6, 2]
+    assert [r["significance"] for r in rows] == [4.0, 2.0]
+
+
+def test_enrichment_plot_legacy_denominator_is_not_guessed():
+    terms = [
+        {"p_value": 0, "query_size": 0, "intersection_size": 2},
+        {"p_value": 0.01, "intersection": ["A"]},
+    ]
+    rows, use_ratio = charts.enrichment_plot_rows(terms)
+    assert not use_ratio
+    assert [r["ratio"] for r in rows] == [None, None]
+    assert [r["count"] for r in rows] == [2, 1]
+    assert [r["significance"] for r in rows] == [300.0, 2.0]
